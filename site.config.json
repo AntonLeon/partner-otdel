@@ -1,0 +1,22 @@
+{
+  "name": "Партнёрский отдел",
+  "shortName": "Партнёрский отдел",
+  "tagline": "Партнёрские программы для селлеров WB, Ozon и Яндекс Маркета",
+  "description": "Запускаем и ведём партнёрские программы для селлеров: находим блогеров и каналы, которые приводят продажи, считаем комиссию и отчитываемся по каждому заказу.",
+  "url": "https://antonleon.github.io",
+  "basePath": "/partner-otdel",
+  "language": "ru",
+  "author": "Партнёрский отдел",
+  "telegram": "",
+  "telegramChannel": "",
+  "github": "https://github.com/AntonLeon/partner-otdel",
+  "contactTelegram": "",
+  "contactEmail": "hello@partner-otdel.ru",
+  "leadWebhook": "",
+  "indexnowKey": "5ce11e69894f28e89eadf79cc0388605",
+  "metricaId": "",
+  "yandexVerification": "",
+  "googleVerification": "",
+  "affiliateDisclosure": "На сайте есть партнёрские ссылки: если вы подключаете сервис по такой ссылке, мы можем получить комиссию. Для вас цена не меняется.",
+  "adsDisclosure": "Мы не размещаем скрытую рекламу и раскрываем партнёрские ссылки."
+}

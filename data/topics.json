@@ -1,0 +1,167 @@
+{
+  "niche": "Партнёрские программы для селлеров Wildberries, Ozon и Яндекс Маркета",
+  "audience": "Селлеры и владельцы брендов на WB, Ozon и Яндекс Маркете, которые хотят получать продажи через блогеров и партнёров без собственного отдела.",
+  "updatedAt": "2026-12-27",
+  "topics": [
+    {
+      "id": "wb-influence-for-sellers",
+      "title": "WB Инфлюенс для селлеров: как запустить оффер и не уйти в минус",
+      "query": "wb инфлюенс для селлеров",
+      "intent": "informational",
+      "priority": 1,
+      "status": "published",
+      "articleSlug": "wb-influence-for-sellers",
+      "notes": "Разбор условий, комиссии и расчёта маржи."
+    },
+    {
+      "id": "ozon-blogger-cabinet-for-sellers",
+      "title": "Ozon Кабинет блогера для селлеров: как подключить и сколько платить",
+      "query": "ozon кабинет блогера для продавцов",
+      "intent": "informational",
+      "priority": 2,
+      "status": "published",
+      "articleSlug": "ozon-blogger-cabinet-for-sellers",
+      "notes": "Кабинет блогера, Ozon Тренды Pro, комиссия 1–50%."
+    },
+    {
+      "id": "yandex-market-bloggers-for-sellers",
+      "title": "Яндекс Маркет и блогеры: как селлеру запустить партнёрский трафик",
+      "query": "яндекс маркет партнёрская программа для селлеров",
+      "intent": "informational",
+      "priority": 3,
+      "status": "published",
+      "articleSlug": "yandex-market-bloggers-for-sellers",
+      "notes": "Реферальная программа и дистрибуция, что доступно селлеру."
+    },
+    {
+      "id": "how-much-to-pay-bloggers",
+      "title": "Сколько платить блогерам за обзор на WB и Ozon: формула и примеры",
+      "query": "сколько платить блогерам за обзор товара",
+      "intent": "commercial",
+      "priority": 4,
+      "status": "published",
+      "articleSlug": "how-much-to-pay-bloggers",
+      "notes": "Юнит-экономика, бартер и платные интеграции, рыночные ориентиры."
+    },
+    {
+      "id": "how-to-find-bloggers",
+      "title": "Как найти блогеров для товара на маркетплейсе: 7 источников и чек-лист проверки",
+      "query": "как найти блогеров для товара на маркетплейсе",
+      "intent": "informational",
+      "priority": 5,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Wibes, VK/MAX, Telegram, YouTube Shorts, обзорные сайты, биржи."
+    },
+    {
+      "id": "wb-influence-commission",
+      "title": "Какую комиссию ставить в WB Инфлюенс: расчёт по марже",
+      "query": "какую комиссию ставить в wb инфлюенс",
+      "intent": "commercial",
+      "priority": 6,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Формула максимальной ставки, примеры для разных категорий."
+    },
+    {
+      "id": "ozon-trends-pro-vs-blogger",
+      "title": "Ozon Тренды Pro и Кабинет блогера: в чём разница для селлера",
+      "query": "ozon тренды pro кабинет блогера разница",
+      "intent": "informational",
+      "priority": 7,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Не путать программу для блогеров и инструмент для продавцов."
+    },
+    {
+      "id": "yandex-market-referral-program",
+      "title": "Реферальная программа Яндекс Маркета: что важно знать селлеру",
+      "query": "реферальная программа яндекс маркета для селлеров",
+      "intent": "informational",
+      "priority": 8,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Проверить актуальный статус и условия перед публикацией."
+    },
+    {
+      "id": "blogger-barter-vs-paid",
+      "title": "Бартер или платная интеграция: что выбрать селлеру",
+      "query": "бартер с блогерами или платная интеграция",
+      "intent": "commercial",
+      "priority": 9,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Сравнение по бюджету, охвату и рискам."
+    },
+    {
+      "id": "how-to-check-blogger",
+      "title": "Как проверить блогера на накрутку перед запуском",
+      "query": "как проверить блогера на накрутку",
+      "intent": "informational",
+      "priority": 10,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Метрики вовлечённости, признаки ботов, чек-лист."
+    },
+    {
+      "id": "affiliate-program-for-seller",
+      "title": "Как селлеру построить партнёрскую программу с нуля",
+      "query": "партнёрская программа для селлера",
+      "intent": "informational",
+      "priority": 11,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Пошаговый план: оффер, комиссия, партнёры, трекинг, выплаты."
+    },
+    {
+      "id": "promo-codes-for-sellers",
+      "title": "Промокоды для селлеров: как считать и не потерять маржу",
+      "query": "промокоды для селлеров маркетплейс",
+      "intent": "informational",
+      "priority": 12,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Учёт скидки, комиссии и партнёрского процента."
+    },
+    {
+      "id": "ugc-for-marketplaces",
+      "title": "UGC для карточек товара: как использовать обзоры блогеров",
+      "query": "ugc для карточек товара маркетплейс",
+      "intent": "informational",
+      "priority": 13,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Права на контент, выкупы, отзывы, видео."
+    },
+    {
+      "id": "telegram-channels-for-sellers",
+      "title": "Telegram-каналы для селлеров: где искать партнёров и трафик",
+      "query": "телеграм каналы для селлеров",
+      "intent": "informational",
+      "priority": 14,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Подборка типов каналов и правила работы."
+    },
+    {
+      "id": "partner-program-metrics",
+      "title": "Какие метрики считать в партнёрской программе селлера",
+      "query": "метрики партнёрской программы",
+      "intent": "informational",
+      "priority": 15,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "CPO, ROI, доля возвратов, LTV партнёра."
+    },
+    {
+      "id": "blogger-outreach-template",
+      "title": "Шаблон письма блогеру от селлера: что писать и что нет",
+      "query": "письмо блогеру от селлера шаблон",
+      "intent": "informational",
+      "priority": 16,
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Структура оффера, персонализация, ошибки."
+    }
+  ]
+}
