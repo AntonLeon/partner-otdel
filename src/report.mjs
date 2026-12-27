@@ -20,23 +20,6 @@ const queued = (topics.topics || []).filter((t) => t.status === 'queued').sort((
 const postedEntries = Object.entries(posted);
 const lastPosted = postedEntries.map(([, v]) => v.date).filter(Boolean).sort().pop() || '—';
 
-const crmDir = process.env.CRM_DIR || path.join(ROOT, '..', 'partner-otdel-crm');
-function readCrm(name) {
-  const file = path.join(crmDir, name);
-  if (!fs.existsSync(file)) return null;
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
-}
-const crmLeads = readCrm('leads.json')?.leads || [];
-const crmClients = readCrm('clients.json')?.clients || [];
-const crmPartners = readCrm('partners.json')?.partners || [];
-const crmOffers = readCrm('offers.json')?.offers || [];
-const crmAvailable = fs.existsSync(crmDir);
-const leadStages = ['new', 'audit', 'proposal', 'pilot', 'client', 'lost'];
-const leadCounts = Object.fromEntries(leadStages.map((stage) => [stage, crmLeads.filter((lead) => lead.stage === stage).length]));
-const followUps = crmLeads
-  .filter((lead) => lead.nextStepDate && lead.nextStepDate <= daysAgo(-3) && !['client', 'lost'].includes(lead.stage))
-  .sort((a, b) => (a.nextStepDate || '').localeCompare(b.nextStepDate || ''));
-
 let metrica = 'Метрика не подключена (нужны metricaId в site.config.json и YANDEX_METRICA_TOKEN в окружении).';
 if (process.env.YANDEX_METRICA_TOKEN && config.metricaId) {
   try {
@@ -101,22 +84,11 @@ lines.push('');
 lines.push('- Опубликовано постов из статей: ' + postedEntries.length);
 lines.push('- Последняя публикация: ' + lastPosted);
 lines.push('');
-lines.push('## CRM');
+lines.push('## Кабинет');
 lines.push('');
-if (!crmAvailable) {
-  lines.push('CRM-репозиторий не найден рядом (`../partner-otdel-crm`). Клонируйте приватный репозиторий `AntonLeon/partner-otdel-crm` или задайте `CRM_DIR`.');
-} else {
-  lines.push('- Лидов: ' + crmLeads.length + ' (' + leadStages.map((stage) => stage + ': ' + leadCounts[stage]).join(', ') + ')');
-  lines.push('- Клиентов: ' + crmClients.length);
-  lines.push('- Партнёров в базе: ' + crmPartners.length);
-  lines.push('- Офферов: ' + crmOffers.length);
-  if (followUps.length) {
-    lines.push('');
-    lines.push('### Следующие шаги');
-    lines.push('');
-    for (const lead of followUps.slice(0, 10)) lines.push('- ' + (lead.name || lead.id) + ' — ' + (lead.nextStep || 'связаться') + ' до ' + formatDateRu(lead.nextStepDate));
-  }
-}
+lines.push('- URL кабинета: ' + (config.appUrl || 'не задан'));
+lines.push('- Проверка здоровья: ' + (config.appUrl ? config.appUrl.replace(/\/$/, '') + '/api/health' : '—'));
+lines.push('- Локальный запуск: `pnpm app`, тесты: `pnpm test:app`');
 lines.push('');
 lines.push('## Метрика (7 дней)');
 lines.push('');

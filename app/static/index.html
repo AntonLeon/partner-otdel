@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Селлер-ИИ — кабинет селлера</title>
+  <meta name="description" content="ИИ-кабинет для селлеров Wildberries: генерация карточек товаров и публикация по API.">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div id="app">
+    <section id="auth-screen" class="auth-screen">
+      <div class="auth-card">
+        <div class="auth-brand">
+          <span class="brand-mark">С</span>
+          <div><strong>Селлер-ИИ</strong><span>кабинет селлера</span></div>
+        </div>
+        <h1 id="auth-title">Вход в кабинет</h1>
+        <p class="auth-lead" id="auth-lead">Карточки товаров и публикация в Wildberries по API.</p>
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" data-auth-tab="login">Вход</button>
+          <button type="button" class="auth-tab" data-auth-tab="register">Регистрация</button>
+        </div>
+        <form id="auth-form" class="form" novalidate>
+          <label class="field" id="auth-name-field" hidden>Имя
+            <input id="auth-name" name="name" autocomplete="name" placeholder="Как к вам обращаться">
+          </label>
+          <label class="field">Почта
+            <input id="auth-email" name="email" type="email" autocomplete="email" required placeholder="you@example.com">
+          </label>
+          <label class="field">Пароль
+            <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" placeholder="Минимум 8 символов">
+          </label>
+          <label class="field" id="auth-invite-field" hidden>Код приглашения
+            <input id="auth-invite" name="invite" placeholder="Если есть">
+          </label>
+          <p class="form-error" id="auth-error" role="alert" hidden></p>
+          <button class="btn btn-primary btn-block" id="auth-submit" type="submit">Войти</button>
+        </form>
+        <p class="auth-note">На время MVP — пробный доступ: 10 товаров, 20 генераций, 5 публикаций. <a href="https://antonleon.github.io/partner-otdel/" target="_blank" rel="noopener">О сервисе</a></p>
+      </div>
+    </section>
+
+    <div id="cabinet" class="cabinet" hidden>
+      <aside class="sidebar">
+        <a class="sidebar-brand" href="/">
+          <span class="brand-mark">С</span>
+          <div><strong>Селлер-ИИ</strong><span>WB MVP</span></div>
+        </a>
+        <nav class="sidebar-nav" aria-label="Разделы кабинета">
+          <button type="button" class="nav-item active" data-view="products"><span class="nav-icon">▦</span> Товары WB</button>
+          <button type="button" class="nav-item" data-view="cards"><span class="nav-icon">✦</span> Карточка вручную</button>
+          <button type="button" class="nav-item" data-view="reviews"><span class="nav-icon">↩</span> Отзывы</button>
+          <button type="button" class="nav-item" data-view="history"><span class="nav-icon">◷</span> История</button>
+          <button type="button" class="nav-item" data-view="billing"><span class="nav-icon">₽</span> Биллинг</button>
+          <button type="button" class="nav-item" data-view="support"><span class="nav-icon">?</span> Поддержка</button>
+          <button type="button" class="nav-item" data-view="settings"><span class="nav-icon">⚙</span> Настройки</button>
+          <button type="button" class="nav-item" data-view="admin" id="nav-admin" hidden><span class="nav-icon">★</span> Админ</button>
+        </nav>
+        <div class="sidebar-usage">
+          <div class="usage-head"><span id="sidebar-plan">Пробный</span><strong id="usage-generations">0 / 20</strong></div>
+          <div class="usage-bar"><span id="usage-bar-fill"></span></div>
+          <p id="usage-note">Генерации за период</p>
+          <div class="usage-mini">
+            <span>Публикации: <strong id="usage-publications">0 / 5</strong></span>
+            <span>Товары: <strong id="usage-products">0 / 10</strong></span>
+          </div>
+        </div>
+        <div class="sidebar-user">
+          <div class="avatar" id="user-avatar">А</div>
+          <div class="user-meta"><strong id="user-name">—</strong><span id="user-email">—</span></div>
+          <button type="button" class="icon-btn" id="logout-btn" title="Выйти" aria-label="Выйти">⎋</button>
+        </div>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow" id="view-eyebrow">Кабинет</p>
+            <h1 id="view-title">Товары WB</h1>
+            <p class="topbar-sub" id="view-sub"></p>
+          </div>
+          <div class="topbar-actions">
+            <a class="topbar-link" href="https://antonleon.github.io/partner-otdel/" target="_blank" rel="noopener">О сервисе ↗</a>
+          </div>
+        </header>
+        <section id="view-products" class="view"><div id="products-content"></div></section>
+        <section id="view-cards" class="view" hidden><div id="cards-content"></div></section>
+        <section id="view-reviews" class="view" hidden><div id="reviews-content"></div></section>
+        <section id="view-history" class="view" hidden><div id="history-content"></div></section>
+        <section id="view-billing" class="view" hidden><div id="billing-content"></div></section>
+        <section id="view-support" class="view" hidden><div id="support-content"></div></section>
+        <section id="view-settings" class="view" hidden><div id="settings-content"></div></section>
+        <section id="view-admin" class="view" hidden><div id="admin-content"></div></section>
+      </main>
+    </div>
+
+    <div id="modal" class="modal" hidden>
+      <div class="modal-backdrop" data-close-modal></div>
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <button type="button" class="modal-close" data-close-modal aria-label="Закрыть">×</button>
+        <div id="modal-body"></div>
+      </div>
+    </div>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

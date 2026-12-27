@@ -10,7 +10,9 @@
     "report": "node src/report.mjs",
     "telegram": "node src/telegram.mjs",
     "indexnow": "node src/indexnow.mjs",
-    "cover": "node src/cover.mjs"
+    "cover": "node src/cover.mjs",
+    "app": "python3 app/server.py",
+    "test:app": "python3 -m unittest discover -s app -p 'test_*.py' -v"
   },
   "dependencies": {
     "gray-matter": "^4.0.3",

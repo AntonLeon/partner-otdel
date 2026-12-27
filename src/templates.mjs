@@ -72,14 +72,13 @@ export function layout({
   <a class="skip-link" href="#main">К содержанию</a>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="${withBase(config, '/')}"><span class="brand-mark">П</span>${escapeHtml(config.name)}</a>
+      <a class="brand" href="${withBase(config, '/')}"><span class="brand-mark">${escapeHtml(config.name.slice(0, 1))}</span>${escapeHtml(config.name)}</a>
       <nav class="nav" aria-label="Основная навигация">
-        <a href="${homeAnchor(config, '#services')}">Услуги</a>
-        <a href="${homeAnchor(config, '#process')}">Как работаем</a>
-        <a href="${homeAnchor(config, '#calculator')}">Калькулятор</a>
+        <a href="${homeAnchor(config, '#features')}">Возможности</a>
+        <a href="${homeAnchor(config, '#how')}">Как работает</a>
         <a href="${homeAnchor(config, '#pricing')}">Тарифы</a>
         <a href="${withBase(config, '/articles/')}">Статьи</a>
-        <a class="nav-cta" href="${homeAnchor(config, '#contact')}">Бесплатный аудит</a>
+        <a class="nav-cta" href="${escapeHtml(config.appUrl || '#')}">Открыть кабинет</a>
       </nav>
     </div>
   </header>
@@ -93,7 +92,8 @@ export function layout({
         <p>${escapeHtml(config.description)}</p>
       </div>
       <nav class="footer-nav" aria-label="Навигация в подвале">
-        <a href="${homeAnchor(config, '#services')}">Услуги</a>
+        <a href="${homeAnchor(config, '#features')}">Возможности</a>
+        <a href="${homeAnchor(config, '#how')}">Как работает</a>
         <a href="${homeAnchor(config, '#pricing')}">Тарифы</a>
         <a href="${withBase(config, '/articles/')}">Статьи</a>
         <a href="${withBase(config, '/about/')}">О проекте</a>
@@ -127,50 +127,58 @@ function articleCard(config, article, { large = false } = {}) {
   </article>`;
 }
 
-function auditCta(config) {
+function appCta(config) {
+  const href = config.appUrl || '#';
   return `<section class="cta">
     <div>
-      <h2>Хотите запустить партнёрку?</h2>
-      <p>Посчитаем комиссию по вашему товару, подберём 10–15 блогеров и каналов, дадим прогноз. Аудит бесплатный.</p>
+      <h2>Готовы попробовать?</h2>
+      <p>Зарегистрируйтесь в кабинете и сгенерируйте первую карточку или ответ на отзыв бесплатно.</p>
     </div>
-    <a class="btn" href="${homeAnchor(config, '#contact')}">Получить аудит</a>
+    <a class="btn" href="${escapeHtml(href)}">Открыть кабинет</a>
   </section>`;
 }
 
 export function homePage({ config, articles, categories }) {
   const canonical = absoluteUrl(config, '/');
   const latest = articles.slice(0, 3);
+  const appUrl = config.appUrl || '#';
   const faq = [
     {
-      q: 'Вы работаете с Wildberries, Ozon и Яндекс Маркетом?',
-      a: 'Да. Запускаем встроенные инструменты площадок (WB Инфлюенс, Ozon Кабинет блогера, Яндекс Маркет) и внешние каналы: блогеров, Telegram-каналы, обзорные сайты. Условия площадок меняются, поэтому перед запуском проверяем доступность и актуальные правила в кабинете.'
+      q: 'Что именно генерирует ИИ?',
+      a: 'Карточку товара — заголовок, описание, ключевые слова, преимущества, идеи инфографики и чек-лист — и ответы на отзывы с учётом оценки, тона и цели. Текст можно отредактировать перед публикацией.'
     },
     {
-      q: 'Сколько стоит запуск партнёрской программы?',
-      a: 'Аудит бесплатный. Пилот на 14 дней — 24 900 ₽ + 10% с продаж партнёров. Ведение — 39 900 ₽ в месяц + 10% с продаж. Бюджет на гонорары блогеров и выкупы оплачивается отдельно; можно работать в бартере.'
+      q: 'Нужны ли API-ключи маркетплейсов?',
+      a: 'Для демо-режима не нужны: в кабинете доступны три тестовых товара, а публикация имитируется. Для реальной публикации в Wildberries понадобится токен категории «Контент» из кабинета продавца. Ozon и Яндекс Маркет — в планах.'
     },
     {
-      q: 'Кто платит блогерам?',
-      a: 'Вы оплачиваете гонорары или выкупы товара, мы — подбор, проверку, ТЗ, контроль выходов и отчётность. Встроенные инструменты маркетплейсов платят партнёрам комиссию с продаж, поэтому там отдельный бюджет на гонорары не нужен.'
+      q: 'Что меняется в карточке при публикации?',
+      a: 'В MVP публикуются только заголовок и описание. Характеристики, габариты, размеры и документы сохраняются из текущей карточки и отправляются в WB без изменений. Фото, видео и ярлыки через этот метод не обновляются.'
     },
     {
-      q: 'Что если продаж не будет?',
-      a: 'Гарантировать продажи нельзя — это было бы нечестно. Пилот на 14 дней показывает реальные цифры: сколько партнёров вышло, сколько просмотров и заказов они дали. Если результата нет, не масштабируем и разбираем, что менять: оффер, комиссию, товар или каналы.'
+      q: 'Почему изменения не видны сразу?',
+      a: 'Wildberries синхронизирует карточку до 30 минут. После публикации нажмите «Проверить, применилось ли» — сервис запросит карточку из WB и сравнит заголовок и описание с отправленными.'
     },
     {
-      q: 'Как считается комиссия партнёров?',
-      a: 'По продажам, подтверждённым площадкой, с учётом возвратов. В отчёте видно каждого партнёра, его публикации, переходы и продажи. Комиссия начисляется только за выкупленные заказы, которые не вернули в срок возврата.'
+      q: 'Это безопасно?',
+      a: 'Пароли хранятся в виде хеша, API-ключи — в зашифрованном виде. Мы не запрашиваем паспортные данные и не передаём ключи третьим лицам, кроме запросов к API маркетплейса.'
+    },
+    {
+      q: 'Сколько стоит?',
+      a: 'На время MVP доступен пробный период: 10 товаров, 20 генераций и 5 публикаций. Дальше — «Старт» 1 900 ₽/мес или «Про» 2 900 ₽/мес. Оплата на этапе MVP тестовая: реальные деньги не списываются.'
     }
   ];
   const jsonLd = [
     {
       '@context': 'https://schema.org',
-      '@type': 'ProfessionalService',
+      '@type': 'SoftwareApplication',
       name: config.name,
       url: canonical,
       description: config.description,
-      areaServed: 'RU',
-      serviceType: 'Партнёрские программы для селлеров маркетплейсов',
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      inLanguage: 'ru-RU',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'RUB', description: 'Пробный доступ на 14 дней' },
       sameAs: [config.github].filter(Boolean)
     },
     {
@@ -197,37 +205,38 @@ export function homePage({ config, articles, categories }) {
       <div class="wrap hero-inner">
         <div class="hero-copy">
           <p class="eyebrow">Для селлеров Wildberries, Ozon и Яндекс Маркета</p>
-          <h1>Партнёрский отдел для вашего товара</h1>
-          <p class="lead">Запускаем и ведём партнёрскую программу: находим блогеров и каналы, которые приводят продажи, считаем комиссию и отчитываемся по каждому заказу.</p>
+          <h1>Карточки товаров и ответы на отзывы — за минуты</h1>
+          <p class="lead">Селлер-ИИ — личный кабинет, где нейросеть пишет продающие карточки и вежливые ответы на отзывы. Подключите Wildberries по API или попробуйте демо-режим без ключа.</p>
           <div class="hero-actions">
-            <a class="btn" href="#contact">Получить бесплатный аудит</a>
-            <a class="btn btn-ghost" href="#calculator">Рассчитать комиссию</a>
+            <a class="btn" href="${escapeHtml(appUrl)}">Открыть кабинет</a>
+            <a class="btn btn-ghost" href="#features">Посмотреть возможности</a>
           </div>
           <ul class="hero-points">
-            <li>WB Инфлюенс</li>
-            <li>Ozon Кабинет блогера</li>
-            <li>Яндекс Маркет</li>
-            <li>Оплата за результат</li>
+            <li>Карточка за 1 минуту</li>
+            <li>Ответы на отзывы</li>
+            <li>SEO-ключи</li>
+            <li>Публикация в WB по API</li>
           </ul>
         </div>
-        <div class="hero-card" aria-label="Пример расчёта комиссии">
-          <div class="hero-card-head"><span class="pulse"></span> Пример расчёта</div>
-          <div class="hero-metric"><span>Цена товара</span><strong>1 500 ₽</strong></div>
-          <div class="hero-metric"><span>Прибыль до партнёрки</span><strong>450 ₽</strong></div>
-          <div class="hero-metric hero-metric-main"><span>Макс. комиссия партнёра</span><strong>20%</strong></div>
-          <div class="hero-metric"><span>Прибыль с продажи</span><strong>150 ₽</strong></div>
-          <p class="hero-card-note">Расчёт по вашей марже — в <a href="#calculator">калькуляторе</a>.</p>
+        <div class="hero-card" aria-label="Пример генерации">
+          <div class="hero-card-head"><span class="pulse"></span> Пример генерации</div>
+          <div class="hero-metric"><span>Товар</span><strong>Термокружка 500 мл</strong></div>
+          <div class="hero-metric"><span>Заголовок</span><strong>Термокружка 500 мл с крышкой</strong></div>
+          <div class="hero-metric hero-metric-main"><span>Ключевые слова</span><strong>12 фраз</strong></div>
+          <div class="hero-metric"><span>Ответ на отзыв</span><strong>готов за 20 сек</strong></div>
+          <p class="hero-card-note">Пример результата. <a href="#how">Как это работает →</a></p>
         </div>
       </div>
     </section>
 
     <section class="trust-bar">
       <div class="wrap trust-inner">
-        <span>Работаем с инструментами площадок:</span>
-        <strong>WB Инфлюенс</strong>
-        <strong>Ozon Кабинет блогера</strong>
+        <span>Работает с площадками:</span>
+        <strong>Wildberries</strong>
+        <strong>Ozon</strong>
         <strong>Яндекс Маркет</strong>
-        <strong>Внешние каналы</strong>
+        <strong>Демо-режим без API-ключа</strong>
+        <strong>Данные под защитой</strong>
       </div>
     </section>
 
@@ -235,166 +244,139 @@ export function homePage({ config, articles, categories }) {
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">Проблема</p>
-          <h2>Партнёрка не работает сама</h2>
-          <p>Инструменты на маркетплейсах уже есть, но без расчёта комиссии, подбора партнёров и контроля выходов они не дают продаж.</p>
+          <h2>Рутина съедает время на товар</h2>
+          <p>Карточка, ключи, отзывы и инфографика — это часы работы на каждый товар. ИИ берёт черновик на себя, а вы проверяете и принимаете решение.</p>
         </div>
         <div class="grid grid-4">
-          <div class="info-card"><h3>Блогеры не идут сами</h3><p>Оффер без креативов, ТЗ и понятной комиссии креаторы пропускают. Нужен поток кандидатов и переговоры.</p></div>
-          <div class="info-card"><h3>Комиссия съедает маржу</h3><p>Ставка «на глаз» превращает продажи в убыток. Сначала считаем максимальную комиссию по юнит-экономике.</p></div>
-          <div class="info-card"><h3>Нет времени на контроль</h3><p>Проверить блогера, согласовать ТЗ, проследить выход и ссылку — рутина, которая тонет в операционке.</p></div>
-          <div class="info-card"><h3>Непонятно, что сработало</h3><p>Без отчёта по партнёрам и продажам бюджет уходит в никуда. Нужны цифры по каждому каналу.</p></div>
+          <div class="info-card"><h3>Карточка пишется часами</h3><p>Заголовок, описание, ключи, преимущества и идеи инфографики — несколько часов копирайтинга на один товар.</p></div>
+          <div class="info-card"><h3>Отзывы копятся</h3><p>Покупатели ждут ответа, а негатив без ответа портит впечатление о карточке и магазине.</p></div>
+          <div class="info-card"><h3>SEO-ключи теряются</h3><p>Нужные запросы не вписаны в заголовок и описание, поэтому карточка хуже находит покупателей.</p></div>
+          <div class="info-card"><h3>Нет единого тона</h3><p>Каждый текст звучит по-разному, а бренду важно говорить с покупателем одним голосом.</p></div>
         </div>
       </div>
     </section>
 
-    <section class="section section-alt" id="services">
+    <section class="section section-alt" id="features">
       <div class="wrap">
         <div class="section-head">
-          <p class="eyebrow">Что делаем</p>
-          <h2>Берём партнёрку на себя</h2>
-          <p>От расчёта комиссии до отчёта по продажам. Вы занимаетесь товаром, мы — партнёрами.</p>
+          <p class="eyebrow">Возможности</p>
+          <h2>Что делает Селлер-ИИ</h2>
+          <p>Один кабинет для карточек и отзывов. Без найма копирайтера и ручной рутины.</p>
         </div>
         <div class="grid grid-3">
-          <div class="service-card"><span class="service-num">01</span><h3>Аудит и юнит-экономика</h3><p>Считаем максимальную комиссию, которая не убивает маржу. Смотрим категорию, конкурентов и текущие продажи.</p></div>
-          <div class="service-card"><span class="service-num">02</span><h3>Упаковка оффера</h3><p>Комиссия, промокод, креативы, ТЗ для блогеров и понятная страница для партнёров.</p></div>
-          <div class="service-card"><span class="service-num">03</span><h3>Запуск на площадках</h3><p>WB Инфлюенс, Ozon Кабинет блогера, Яндекс Маркет: проверяем доступность, настраиваем офферы и условия.</p></div>
-          <div class="service-card"><span class="service-num">04</span><h3>Подбор партнёров</h3><p>Блогеры, Telegram-каналы, VK/MAX-авторы, обзорные сайты. Проверяем аудиторию и признаки накрутки.</p></div>
-          <div class="service-card"><span class="service-num">05</span><h3>Контроль и отчётность</h3><p>Выходы, ссылки, промокоды, продажи, возвраты и выплаты. Отчёт по каждому партнёру и каналу.</p></div>
-          <div class="service-card"><span class="service-num">06</span><h3>Масштабирование</h3><p>Оставляем партнёров, которые дают продажи, отключаем слабых, тестируем новые форматы и каналы.</p></div>
+          <div class="service-card"><span class="service-num">01</span><h3>Карточка товара</h3><p>Заголовок до 60 символов, описание 1000–2000 символов, преимущества и структура инфографики под требования WB.</p></div>
+          <div class="service-card"><span class="service-num">02</span><h3>SEO-ключи</h3><p>10–15 живых поисковых фраз, которые вписываются в текст без спама и повторов.</p></div>
+          <div class="service-card"><span class="service-num">03</span><h3>Ответы на отзывы</h3><p>Вежливый ответ с учётом оценки, тона и цели: поблагодарить, вернуть клиента или уточнить детали.</p></div>
+          <div class="service-card"><span class="service-num">04</span><h3>Тон бренда</h3><p>Продающий, экспертный, дружелюбный или премиальный — выбираете под свой бренд.</p></div>
+          <div class="service-card"><span class="service-num">05</span><h3>История и экспорт</h3><p>Все версии сохраняются. Копируйте текст или скачивайте .txt.</p></div>
+          <div class="service-card"><span class="service-num">06</span><h3>Публикация в WB по API</h3><p>Подключите токен категории «Контент», синхронизируйте товары и отправляйте изменения в WB. В демо-режиме публикация имитируется.</p></div>
         </div>
       </div>
     </section>
 
-    <section class="section" id="process">
+    <section class="section" id="how">
       <div class="wrap">
         <div class="section-head">
-          <p class="eyebrow">Как работаем</p>
-          <h2>От заявки до первых продаж — 14 дней</h2>
+          <p class="eyebrow">Как это работает</p>
+          <h2>От подключения до публикации — три шага</h2>
         </div>
         <ol class="steps">
-          <li><span class="step-num">1</span><div><h3>Заявка и аудит</h3><p>1–2 дня. Считаем комиссию по вашей марже, смотрим товар и конкурентов, подбираем 10–15 кандидатов.</p></div></li>
-          <li><span class="step-num">2</span><div><h3>Пилот</h3><p>14 дней. Запускаем офферы, согласуем ТЗ, выводим первых партнёров и фиксируем продажи.</p></div></li>
-          <li><span class="step-num">3</span><div><h3>Разбор результатов</h3><p>Смотрим, какие партнёры и форматы дали заказы, считаем стоимость продажи и решаем, что масштабировать.</p></div></li>
-          <li><span class="step-num">4</span><div><h3>Ведение</h3><p>Постоянный поток партнёров, контроль выходов, отчёт и выплаты. Масштабируем то, что работает.</p></div></li>
+          <li><span class="step-num">1</span><div><h3>Подключите Wildberries</h3><p>Вставьте токен категории «Контент» или включите демо-режим с тремя тестовыми товарами.</p></div></li>
+          <li><span class="step-num">2</span><div><h3>Сгенерируйте карточку</h3><p>ИИ перепишет заголовок и описание под требования WB, добавит ключи, преимущества и идеи инфографики.</p></div></li>
+          <li><span class="step-num">3</span><div><h3>Проверьте и опубликуйте</h3><p>Сравните «было / стало», поправьте текст и отправьте в WB. Остальные поля карточки сохраняются.</p></div></li>
         </ol>
       </div>
     </section>
 
-    <section class="section section-alt" id="calculator">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="eyebrow">Калькулятор</p>
-          <h2>Посчитайте комиссию до запуска</h2>
-          <p>Введите цену, себестоимость и расходы — покажем максимальную комиссию партнёра, при которой вы не уходите в минус.</p>
-        </div>
-        <div class="calculator">
-          <div class="calc-inputs">
-            <label>Цена товара, ₽<input id="calc-price" type="number" value="1500" min="1" inputmode="numeric"></label>
-            <label>Себестоимость, ₽<input id="calc-cost" type="number" value="600" min="0" inputmode="numeric"></label>
-            <label>Комиссия маркетплейса, %<input id="calc-mp" type="number" value="20" min="0" max="60" step="0.5" inputmode="decimal"></label>
-            <label>Логистика и прочие расходы, ₽<input id="calc-log" type="number" value="150" min="0" inputmode="numeric"></label>
-            <label>Желаемая минимальная прибыль, ₽<input id="calc-profit" type="number" value="150" min="0" inputmode="numeric"></label>
-          </div>
-          <div class="calc-results">
-            <div class="calc-result"><span>Прибыль до партнёрской комиссии</span><strong id="calc-before">—</strong></div>
-            <div class="calc-result calc-main"><span>Максимальная комиссия партнёра</span><strong id="calc-max">—</strong><small id="calc-max-note"></small></div>
-            <div class="calc-result"><span>Прибыль при комиссии 10%</span><strong id="calc-ten">—</strong></div>
-            <div class="calc-result"><span>Прибыль при комиссии 15%</span><strong id="calc-fifteen">—</strong></div>
-            <p class="calc-warning" id="calc-warning" hidden></p>
-          </div>
-        </div>
-        <p class="calc-disclaimer">Расчёт ориентировочный: не учитывает НДС, налоги, скидки, возвраты и индивидуальные условия площадки. Перед запуском сверьтесь с кабинетом продавца.</p>
-      </div>
-    </section>
-
-    <section class="section" id="example">
+    <section class="section section-alt" id="example">
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">Пример</p>
-          <h2>Как это выглядит в цифрах</h2>
-          <p>Условный товар за 1 500 ₽. Цифры приведены для примера и не являются гарантией результата.</p>
+          <h2>Как выглядит результат</h2>
+          <p>Примеры показывают формат. Текст генерируется под ваш товар и характеристики.</p>
         </div>
         <div class="example-grid">
           <div class="example-card">
-            <h3>Юнит-экономика одной продажи</h3>
-            <table class="example-table">
-              <tbody>
-                <tr><td>Цена товара</td><td>1 500 ₽</td></tr>
-                <tr><td>Себестоимость</td><td>−600 ₽</td></tr>
-                <tr><td>Комиссия маркетплейса 20%</td><td>−300 ₽</td></tr>
-                <tr><td>Логистика и прочие расходы</td><td>−150 ₽</td></tr>
-                <tr class="row-strong"><td>Прибыль до партнёрки</td><td>450 ₽</td></tr>
-                <tr><td>Комиссия партнёра 10%</td><td>−150 ₽</td></tr>
-                <tr class="row-accent"><td>Прибыль с продажи</td><td>300 ₽</td></tr>
-              </tbody>
-            </table>
+            <h3>Карточка товара</h3>
+            <p class="example-title">Термокружка 500 мл с герметичной крышкой</p>
+            <p class="example-text">Термокружка объёмом 500 мл подходит для офиса, прогулок и поездок. Двойные стенки помогают дольше сохранять температуру напитка, а герметичная крышка снижает риск протечек.</p>
+            <div class="example-chips">
+              <span class="example-chip">термокружка 500 мл</span>
+              <span class="example-chip">термокружка с крышкой</span>
+              <span class="example-chip">термокружка для офиса</span>
+            </div>
+            <ul class="example-list">
+              <li>Двойные стенки дольше сохраняют температуру</li>
+              <li>Герметичная крышка снижает риск протечек</li>
+              <li>Корпус из нержавеющей стали</li>
+            </ul>
           </div>
           <div class="example-card">
-            <h3>Если партнёры привели 100 продаж</h3>
-            <table class="example-table">
-              <tbody>
-                <tr><td>Выручка</td><td>150 000 ₽</td></tr>
-                <tr><td>Комиссия партнёрам (10%)</td><td>15 000 ₽</td></tr>
-                <tr class="row-accent"><td>Прибыль до расходов на рекламу</td><td>30 000 ₽</td></tr>
-              </tbody>
-            </table>
-            <p class="example-note">Комиссия партнёра — переменный расход: вы платите только за подтверждённые продажи. Бюджет на платные интеграции и выкупы считается отдельно.</p>
+            <h3>Ответ на отзыв</h3>
+            <div class="example-review">
+              <strong>Отзыв покупателя</strong>
+              Кружка хорошая, но крышка немного протекает.
+            </div>
+            <div class="example-reply">
+              Здравствуйте! Спасибо за подробный отзыв. Нам жаль, что крышка не оправдала ожиданий. Пожалуйста, напишите нам в чат на площадке: уточним детали заказа и поможем с заменой или возвратом по правилам маркетплейса.
+            </div>
+            <p class="example-note">ИИ учитывает оценку, тон и цель ответа. Текст можно отредактировать перед публикацией.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="section section-alt" id="pricing">
+    <section class="section" id="pricing">
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">Тарифы</p>
-          <h2>Прозрачная оплата</h2>
-          <p>Аудит — бесплатно. Дальше выбираете формат: пилот или постоянное ведение.</p>
+          <h2>Сколько стоит</h2>
+          <p>Начните с бесплатного пробного периода. Оплата на этапе MVP тестовая.</p>
         </div>
         <div class="pricing-grid">
           <div class="price-card">
-            <h3>Аудит</h3>
-            <div class="price"><strong>0 ₽</strong></div>
-            <p class="price-note">Чтобы понять потенциал партнёрки</p>
+            <h3>Пробный</h3>
+            <div class="price"><strong>0 ₽</strong><span>14 дней</span></div>
+            <p class="price-note">Чтобы попробовать без риска</p>
             <ul>
-              <li>Расчёт максимальной комиссии</li>
-              <li>Разбор товара и конкурентов</li>
-              <li>10–15 кандидатов в партнёры</li>
-              <li>Прогноз по продажам</li>
+              <li>До 10 товаров</li>
+              <li>20 генераций карточек</li>
+              <li>5 публикаций в WB</li>
+              <li>Демо-режим без API-ключа</li>
             </ul>
-            <a class="btn btn-ghost" href="#contact">Получить аудит</a>
+            <a class="btn btn-ghost" href="${escapeHtml(appUrl)}">Начать бесплатно</a>
           </div>
           <div class="price-card price-card-featured">
-            <span class="price-badge">Старт</span>
-            <h3>Пилот</h3>
-            <div class="price"><strong>24 900 ₽</strong><span>+ 10% с продаж</span></div>
-            <p class="price-note">14 дней, чтобы проверить формат</p>
+            <span class="price-badge">Популярный</span>
+            <h3>Старт</h3>
+            <div class="price"><strong>1 900 ₽</strong><span>/ мес</span></div>
+            <p class="price-note">Для небольшого магазина</p>
             <ul>
-              <li>Запуск офферов на площадках</li>
-              <li>10–15 партнёров под ключ</li>
-              <li>Креативы и ТЗ для блогеров</li>
-              <li>Отчёт по выходам и продажам</li>
+              <li>До 50 товаров</li>
+              <li>200 генераций в месяц</li>
+              <li>100 публикаций в WB</li>
+              <li>История версий и отчёты</li>
             </ul>
-            <a class="btn" href="#contact">Запустить пилот</a>
+            <a class="btn" href="${escapeHtml(appUrl)}">Открыть кабинет</a>
           </div>
           <div class="price-card">
-            <h3>Ведение</h3>
-            <div class="price"><strong>39 900 ₽</strong><span>/ мес + 10% с продаж</span></div>
-            <p class="price-note">Постоянный партнёрский поток</p>
+            <h3>Про</h3>
+            <div class="price"><strong>2 900 ₽</strong><span>/ мес</span></div>
+            <p class="price-note">Для растущего ассортимента</p>
             <ul>
-              <li>Новые партнёры каждый месяц</li>
-              <li>Контроль выходов и ссылок</li>
-              <li>Отчёт и выплаты</li>
-              <li>Масштабирование лучших каналов</li>
+              <li>До 200 товаров</li>
+              <li>1000 генераций в месяц</li>
+              <li>500 публикаций в WB</li>
+              <li>Приоритетная поддержка</li>
             </ul>
-            <a class="btn btn-ghost" href="#contact">Обсудить ведение</a>
+            <a class="btn btn-ghost" href="${escapeHtml(appUrl)}">Открыть кабинет</a>
           </div>
         </div>
-        <p class="pricing-note">Бюджет на гонорары блогеров и выкупы оплачивается отдельно. Можно работать в бартере. Если хотите модель «только процент с продаж» — обсудим индивидуально.</p>
+        <p class="pricing-note">На этапе MVP оплата тестовая: реальные деньги не списываются. ЮKassa подключается отдельно. Цены и лимиты могут измениться — сообщим заранее.</p>
       </div>
     </section>
 
-    <section class="section" id="faq">
+    <section class="section section-alt" id="faq">
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">Вопросы</p>
@@ -407,7 +389,7 @@ export function homePage({ config, articles, categories }) {
     </section>
 
     ${latest.length ? `
-    <section class="section section-alt" id="articles">
+    <section class="section" id="articles">
       <div class="wrap">
         <div class="section-head section-head-row">
           <div><p class="eyebrow">Полезное</p><h2>Статьи для селлеров</h2></div>
@@ -420,99 +402,31 @@ export function homePage({ config, articles, categories }) {
     <section class="section contact-section" id="contact">
       <div class="wrap contact-grid">
         <div class="contact-copy">
-          <p class="eyebrow">Бесплатный аудит</p>
-          <h2>Покажем, сколько можно платить партнёрам</h2>
-          <p>Оставьте заявку — посчитаем комиссию по вашему товару, подберём 10–15 блогеров и каналов, дадим прогноз. Без обязательств.</p>
+          <p class="eyebrow">Начните бесплатно</p>
+          <h2>Сгенерируйте первую карточку за минуту</h2>
+          <p>Зарегистрируйтесь в кабинете, включите демо-режим и посмотрите, как ИИ переписывает карточку и отвечает на отзыв. Без API-ключа и без оплаты.</p>
           <ul class="contact-list">
-            <li>Ответ в течение рабочего дня</li>
-            <li>Расчёт по вашей марже</li>
-            <li>Без спама и навязчивых звонков</li>
+            <li>Пробный доступ на 14 дней</li>
+            <li>Демо-режим без ключа WB</li>
+            <li>Оплата на этапе MVP тестовая</li>
           </ul>
-          <p class="contact-alt">Удобнее написать напрямую? <a href="${escapeHtml(contactHref(config))}"${/^https?:/.test(contactHref(config)) ? ' target="_blank" rel="noopener"' : ''}>Написать нам</a></p>
+          <p class="contact-alt">Есть вопрос? <a href="${escapeHtml(config.github)}/issues" target="_blank" rel="noopener">Напишите в GitHub Issues</a></p>
         </div>
-        <form class="lead-form" id="lead-form" data-webhook="${escapeHtml(config.leadWebhook || '')}" data-email="${escapeHtml(config.contactEmail || '')}" data-telegram="${escapeHtml(config.contactTelegram || '')}">
-          <label>Имя<input name="name" required placeholder="Как к вам обращаться" autocomplete="name"></label>
-          <label>Telegram или телефон<input name="contact" required placeholder="@username или +7..." autocomplete="tel"></label>
-          <label>Ссылка на товар или магазин<input name="link" placeholder="https://www.wildberries.ru/..." inputmode="url"></label>
-          <label>Оборот в месяц
-            <select name="turnover">
-              <option>до 300 тыс. ₽</option>
-              <option>300 тыс. – 1 млн ₽</option>
-              <option>1–5 млн ₽</option>
-              <option>больше 5 млн ₽</option>
-            </select>
-          </label>
-          <label>Что продаёте<textarea name="comment" rows="3" placeholder="Категория, товар, маркетплейс"></textarea></label>
-          <button class="btn" type="submit">Получить бесплатный аудит</button>
-          <p class="form-note" id="form-note">Нажимая кнопку, вы соглашаетесь на обработку данных для ответа на заявку.</p>
-        </form>
+        <div class="lead-form contact-card">
+          <h3>Что внутри кабинета</h3>
+          <ul>
+            <li>Синхронизация товаров Wildberries</li>
+            <li>Оценка здоровья карточек и причины</li>
+            <li>Генерация заголовка и описания под WB</li>
+            <li>Diff «было / стало» и ручная правка</li>
+            <li>Публикация по API, ретраи и проверка</li>
+            <li>Ответы на отзывы и история версий</li>
+          </ul>
+          <a class="btn" href="${escapeHtml(appUrl)}">Открыть кабинет</a>
+          <p class="form-note">Регистрация по email. Пароль — от 8 символов. На время MVP доступен пробный период.</p>
+        </div>
       </div>
     </section>
-
-    <script>
-    (function () {
-      var $ = function (id) { return document.getElementById(id); };
-      var fmt = function (n) { return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(n)) + ' ₽'; };
-      function calc() {
-        var price = +$('calc-price').value || 0;
-        var cost = +$('calc-cost').value || 0;
-        var mp = +$('calc-mp').value || 0;
-        var log = +$('calc-log').value || 0;
-        var desired = +$('calc-profit').value || 0;
-        var before = price - cost - price * mp / 100 - log;
-        var maxCommission = before - desired;
-        var maxPercent = price > 0 ? maxCommission / price * 100 : 0;
-        $('calc-before').textContent = fmt(before);
-        if (maxCommission <= 0) {
-          $('calc-max').textContent = '0%';
-          $('calc-max-note').textContent = 'При текущих вводных партнёрская комиссия не оставляет прибыли.';
-        } else {
-          $('calc-max').textContent = Math.max(0, maxPercent).toFixed(1).replace('.', ',') + '%';
-          $('calc-max-note').textContent = '≈ ' + fmt(maxCommission) + ' с продажи';
-        }
-        $('calc-ten').textContent = fmt(before - price * 0.10);
-        $('calc-fifteen').textContent = fmt(before - price * 0.15);
-        var warn = $('calc-warning');
-        if (maxPercent < 6) {
-          warn.hidden = false;
-          warn.textContent = 'Для WB Инфлюенс минимальная ставка — 6%. При такой марже товар не проходит: поднимите цену, снизьте себестоимость или выберите другой формат продвижения.';
-        } else {
-          warn.hidden = true;
-        }
-      }
-      ['calc-price', 'calc-cost', 'calc-mp', 'calc-log', 'calc-profit'].forEach(function (id) {
-        $(id).addEventListener('input', calc);
-      });
-      calc();
-
-      var form = $('lead-form');
-      if (!form) return;
-      var note = $('form-note');
-      form.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        var data = Object.fromEntries(new FormData(form).entries());
-        var text = 'Заявка на аудит\\nИмя: ' + data.name + '\\nКонтакт: ' + data.contact + '\\nСсылка: ' + (data.link || '—') + '\\nОборот: ' + data.turnover + '\\nКомментарий: ' + (data.comment || '—');
-        var webhook = form.dataset.webhook;
-        if (webhook) {
-          try {
-            var response = await fetch(webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            note.textContent = 'Заявка отправлена. Свяжемся с вами в течение рабочего дня.';
-            form.reset();
-            return;
-          } catch (error) {
-            note.textContent = 'Не удалось отправить автоматически. Скопируйте заявку и отправьте нам в Telegram или на почту.';
-          }
-        }
-        try { await navigator.clipboard.writeText(text); } catch (error) {}
-        note.textContent = 'Заявка скопирована. Откройте Telegram или почту и отправьте её нам — ответим в течение рабочего дня.';
-        var telegram = form.dataset.telegram;
-        var email = form.dataset.email;
-        if (telegram) window.open(telegram, '_blank', 'noopener');
-        else if (email) window.location.href = 'mailto:' + email + '?subject=' + encodeURIComponent('Заявка на аудит') + '&body=' + encodeURIComponent(text);
-      });
-    })();
-    </script>
   `;
 
   return layout({
@@ -534,7 +448,7 @@ export function articlesIndexPage({ config, articles }) {
       <nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="${withBase(config, '/')}">Главная</a><span>/</span><span>Статьи</span></nav>
       <header class="page-head">
         <h1>Статьи для селлеров</h1>
-        <p>Разборы партнёрских программ WB, Ozon и Яндекс Маркета: комиссии, блогеры, юнит-экономика и запуск без убытков.</p>
+        <p>Практические разборы для селлеров Wildberries, Ozon и Яндекс Маркета: карточки товаров, SEO-ключи, ответы на отзывы и автоматизация с ИИ.</p>
       </header>
       <div class="grid grid-3">${articles.map((a) => articleCard(config, a)).join('')}</div>
     </div>
@@ -542,7 +456,7 @@ export function articlesIndexPage({ config, articles }) {
   return layout({
     config,
     title: 'Статьи для селлеров',
-    description: 'Разборы партнёрских программ WB, Ozon и Яндекс Маркета: комиссии, блогеры, юнит-экономика и запуск без убытков.',
+    description: 'Практические разборы для селлеров Wildberries, Ozon и Яндекс Маркета: карточки товаров, SEO-ключи, ответы на отзывы и автоматизация с ИИ.',
     canonical,
     image: absoluteUrl(config, '/og.png'),
     type: 'website',
@@ -679,7 +593,7 @@ export function articlePage({ config, article, html, toc, related }) {
         ${article.tags.length ? `<footer class="article-tags">${article.tags.map((tag) => `<a class="chip" href="${withBase(config, '/tag/' + tagSlug(tag) + '/')}">#${escapeHtml(tag)}</a>`).join('')}</footer>` : ''}
       </article>
       ${relatedHtml}
-      ${auditCta(config)}
+      ${appCta(config)}
     </div>
   `;
 

@@ -1,167 +1,137 @@
 {
-  "niche": "Партнёрские программы для селлеров Wildberries, Ozon и Яндекс Маркета",
-  "audience": "Селлеры и владельцы брендов на WB, Ozon и Яндекс Маркете, которые хотят получать продажи через блогеров и партнёров без собственного отдела.",
+  "niche": "ИИ-инструменты для селлеров Wildberries, Ozon и Яндекс Маркета: карточки товаров, SEO и ответы на отзывы",
+  "audience": "Селлеры и владельцы брендов на WB, Ozon и Яндекс Маркете, которые хотят быстрее заполнять карточки, улучшать SEO и отвечать на отзывы без найма копирайтера.",
   "updatedAt": "2026-12-27",
   "topics": [
     {
-      "id": "wb-influence-for-sellers",
-      "title": "WB Инфлюенс для селлеров: как запустить оффер и не уйти в минус",
-      "query": "wb инфлюенс для селлеров",
+      "id": "ai-kartochki-tovarov-wb",
+      "title": "ИИ для карточек товаров на Wildberries: как ускорить заполнение и не потерять SEO",
+      "query": "ии для карточек товаров wildberries",
       "intent": "informational",
       "priority": 1,
       "status": "published",
-      "articleSlug": "wb-influence-for-sellers",
-      "notes": "Разбор условий, комиссии и расчёта маржи."
+      "articleSlug": "ai-kartochki-tovarov-wb",
+      "notes": "Что генерировать, ограничения WB, проверка текста, публикация по API."
     },
     {
-      "id": "ozon-blogger-cabinet-for-sellers",
-      "title": "Ozon Кабинет блогера для селлеров: как подключить и сколько платить",
-      "query": "ozon кабинет блогера для продавцов",
+      "id": "kak-otvechat-na-otzyvy-wb-ozon",
+      "title": "Как отвечать на отзывы на Wildberries и Ozon: правила, шаблоны и ИИ",
+      "query": "как отвечать на отзывы wildberries",
       "intent": "informational",
       "priority": 2,
       "status": "published",
-      "articleSlug": "ozon-blogger-cabinet-for-sellers",
-      "notes": "Кабинет блогера, Ozon Тренды Pro, комиссия 1–50%."
+      "articleSlug": "kak-otvechat-na-otzyvy-wb-ozon",
+      "notes": "Тон, структура ответа, работа с негативом, шаблоны и автоматизация."
     },
     {
-      "id": "yandex-market-bloggers-for-sellers",
-      "title": "Яндекс Маркет и блогеры: как селлеру запустить партнёрский трафик",
-      "query": "яндекс маркет партнёрская программа для селлеров",
+      "id": "seo-klyuchi-dlya-kartochek-marketplace",
+      "title": "SEO-ключи для карточек на маркетплейсах: как собрать и вписать без спама",
+      "query": "seo ключи для карточек товаров",
       "intent": "informational",
       "priority": 3,
       "status": "published",
-      "articleSlug": "yandex-market-bloggers-for-sellers",
-      "notes": "Реферальная программа и дистрибуция, что доступно селлеру."
+      "articleSlug": "seo-klyuchi-dlya-kartochek-marketplace",
+      "notes": "Источники запросов, группировка, вписывание в заголовок и описание."
     },
     {
-      "id": "how-much-to-pay-bloggers",
-      "title": "Сколько платить блогерам за обзор на WB и Ozon: формула и примеры",
-      "query": "сколько платить блогерам за обзор товара",
-      "intent": "commercial",
+      "id": "kak-sostavit-opisanie-tovara-wb",
+      "title": "Как составить описание товара для Wildberries: структура, примеры и ошибки",
+      "query": "как составить описание товара для wildberries",
+      "intent": "informational",
       "priority": 4,
-      "status": "published",
-      "articleSlug": "how-much-to-pay-bloggers",
-      "notes": "Юнит-экономика, бартер и платные интеграции, рыночные ориентиры."
+      "status": "queued",
+      "articleSlug": null,
+      "notes": "Структура описания 1000–2000 символов, блоки, частые ошибки."
     },
     {
-      "id": "how-to-find-bloggers",
-      "title": "Как найти блогеров для товара на маркетплейсе: 7 источников и чек-лист проверки",
-      "query": "как найти блогеров для товара на маркетплейсе",
+      "id": "trebovaniya-k-zagolovku-kartochki-wb",
+      "title": "Требования к заголовку карточки Wildberries: лимит 60 символов и что писать",
+      "query": "заголовок карточки wildberries требования",
       "intent": "informational",
       "priority": 5,
       "status": "queued",
       "articleSlug": null,
-      "notes": "Wibes, VK/MAX, Telegram, YouTube Shorts, обзорные сайты, биржи."
+      "notes": "Формула заголовка, главный ключ, бренд и тип товара."
     },
     {
-      "id": "wb-influence-commission",
-      "title": "Какую комиссию ставить в WB Инфлюенс: расчёт по марже",
-      "query": "какую комиссию ставить в wb инфлюенс",
-      "intent": "commercial",
+      "id": "infografika-dlya-kartochek-wb",
+      "title": "Инфографика для карточек Wildberries: что вынести на слайды",
+      "query": "инфографика для карточек wildberries",
+      "intent": "informational",
       "priority": 6,
       "status": "queued",
       "articleSlug": null,
-      "notes": "Формула максимальной ставки, примеры для разных категорий."
+      "notes": "Структура слайдов, преимущества, доверие, ошибки."
     },
     {
-      "id": "ozon-trends-pro-vs-blogger",
-      "title": "Ozon Тренды Pro и Кабинет блогера: в чём разница для селлера",
-      "query": "ozon тренды pro кабинет блогера разница",
+      "id": "kak-rabotat-s-negativnymi-otzyvami",
+      "title": "Негативные отзывы на маркетплейсе: как отвечать и что нельзя писать",
+      "query": "как отвечать на негативные отзывы маркетплейс",
       "intent": "informational",
       "priority": 7,
       "status": "queued",
       "articleSlug": null,
-      "notes": "Не путать программу для блогеров и инструмент для продавцов."
+      "notes": "Сценарии, тон, возврат клиента, запрещённые формулировки."
     },
     {
-      "id": "yandex-market-referral-program",
-      "title": "Реферальная программа Яндекс Маркета: что важно знать селлеру",
-      "query": "реферальная программа яндекс маркета для селлеров",
+      "id": "shablon-otveta-na-otzyv",
+      "title": "Шаблоны ответов на отзывы для WB и Ozon: 7 заготовок",
+      "query": "шаблоны ответов на отзывы wildberries",
       "intent": "informational",
       "priority": 8,
       "status": "queued",
       "articleSlug": null,
-      "notes": "Проверить актуальный статус и условия перед публикацией."
+      "notes": "Заготовки для разных оценок и ситуаций."
     },
     {
-      "id": "blogger-barter-vs-paid",
-      "title": "Бартер или платная интеграция: что выбрать селлеру",
-      "query": "бартер с блогерами или платная интеграция",
-      "intent": "commercial",
+      "id": "seo-optimizaciya-kartochki-ozon",
+      "title": "SEO-оптимизация карточки на Ozon: что учитывать селлеру",
+      "query": "seo оптимизация карточки ozon",
+      "intent": "informational",
       "priority": 9,
       "status": "queued",
       "articleSlug": null,
-      "notes": "Сравнение по бюджету, охвату и рискам."
+      "notes": "Отличия от WB, заголовок, описание, ключи."
     },
     {
-      "id": "how-to-check-blogger",
-      "title": "Как проверить блогера на накрутку перед запуском",
-      "query": "как проверить блогера на накрутку",
-      "intent": "informational",
+      "id": "avtomatizaciya-kartochek-marketplace",
+      "title": "Автоматизация карточек на маркетплейсах: что можно поручить ИИ",
+      "query": "автоматизация карточек товаров маркетплейс",
+      "intent": "commercial",
       "priority": 10,
       "status": "queued",
       "articleSlug": null,
-      "notes": "Метрики вовлечённости, признаки ботов, чек-лист."
+      "notes": "Что реально автоматизируется, а что требует человека."
     },
     {
-      "id": "affiliate-program-for-seller",
-      "title": "Как селлеру построить партнёрскую программу с нуля",
-      "query": "партнёрская программа для селлера",
+      "id": "kak-proverit-tekst-kartochki",
+      "title": "Как проверить текст карточки перед публикацией: чек-лист селлера",
+      "query": "чек-лист карточки товара маркетплейс",
       "intent": "informational",
       "priority": 11,
       "status": "queued",
       "articleSlug": null,
-      "notes": "Пошаговый план: оффер, комиссия, партнёры, трекинг, выплаты."
+      "notes": "Факты, ключи, ограничения, читаемость, запрещённые обещания."
     },
     {
-      "id": "promo-codes-for-sellers",
-      "title": "Промокоды для селлеров: как считать и не потерять маржу",
-      "query": "промокоды для селлеров маркетплейс",
+      "id": "ii-dlya-sellera-chto-umeet",
+      "title": "ИИ для селлера: что реально автоматизировать в 2026 году",
+      "query": "ии для селлера",
       "intent": "informational",
       "priority": 12,
       "status": "queued",
       "articleSlug": null,
-      "notes": "Учёт скидки, комиссии и партнёрского процента."
+      "notes": "Обзор сценариев: карточки, отзывы, аналитика, поддержка."
     },
     {
-      "id": "ugc-for-marketplaces",
-      "title": "UGC для карточек товара: как использовать обзоры блогеров",
-      "query": "ugc для карточек товара маркетплейс",
+      "id": "otzyvy-wb-kak-rabotat",
+      "title": "Отзывы на Wildberries: как работать с рейтингом и вопросами покупателей",
+      "query": "отзывы wildberries как работать",
       "intent": "informational",
       "priority": 13,
       "status": "queued",
       "articleSlug": null,
-      "notes": "Права на контент, выкупы, отзывы, видео."
-    },
-    {
-      "id": "telegram-channels-for-sellers",
-      "title": "Telegram-каналы для селлеров: где искать партнёров и трафик",
-      "query": "телеграм каналы для селлеров",
-      "intent": "informational",
-      "priority": 14,
-      "status": "queued",
-      "articleSlug": null,
-      "notes": "Подборка типов каналов и правила работы."
-    },
-    {
-      "id": "partner-program-metrics",
-      "title": "Какие метрики считать в партнёрской программе селлера",
-      "query": "метрики партнёрской программы",
-      "intent": "informational",
-      "priority": 15,
-      "status": "queued",
-      "articleSlug": null,
-      "notes": "CPO, ROI, доля возвратов, LTV партнёра."
-    },
-    {
-      "id": "blogger-outreach-template",
-      "title": "Шаблон письма блогеру от селлера: что писать и что нет",
-      "query": "письмо блогеру от селлера шаблон",
-      "intent": "informational",
-      "priority": 16,
-      "status": "queued",
-      "articleSlug": null,
-      "notes": "Структура оффера, персонализация, ошибки."
+      "notes": "Рейтинг, вопросы, ответы, работа с претензиями."
     }
   ]
 }

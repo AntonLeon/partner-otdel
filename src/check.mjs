@@ -20,6 +20,7 @@ export function runChecks() {
   const warn = (message) => warnings.push(message);
 
   if (!config.url || !/^https?:\/\//.test(config.url)) err('site.config.json: url must start with http(s)://');
+  if (config.appUrl && !/^https?:\/\//.test(config.appUrl)) err('site.config.json: appUrl must start with http(s)://');
   if (!config.name) err('site.config.json: name is required');
   if (!config.indexnowKey || !/^[a-zA-Z0-9-]{8,128}$/.test(config.indexnowKey)) err('site.config.json: indexnowKey must be 8-128 chars a-zA-Z0-9-');
 
