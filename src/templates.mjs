@@ -428,7 +428,7 @@ export function homePage({ config, articles, categories }) {
             <li>Расчёт по вашей марже</li>
             <li>Без спама и навязчивых звонков</li>
           </ul>
-          <p class="contact-alt">Удобнее написать напрямую? <a href="${escapeHtml(contactHref(config))}" target="_blank" rel="noopener">Написать нам</a></p>
+          <p class="contact-alt">Удобнее написать напрямую? <a href="${escapeHtml(contactHref(config))}"${/^https?:/.test(contactHref(config)) ? ' target="_blank" rel="noopener"' : ''}>Написать нам</a></p>
         </div>
         <form class="lead-form" id="lead-form" data-webhook="${escapeHtml(config.leadWebhook || '')}" data-email="${escapeHtml(config.contactEmail || '')}" data-telegram="${escapeHtml(config.contactTelegram || '')}">
           <label>Имя<input name="name" required placeholder="Как к вам обращаться" autocomplete="name"></label>
