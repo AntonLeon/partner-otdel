@@ -31,6 +31,7 @@ const state = {
   pollTimer: null,
   pendingMockPayment: null,
   pendingBillingSuccess: false,
+  pendingBillingView: false,
   searchTimer: null,
 };
 
@@ -1120,8 +1121,8 @@ function renderBilling() {
   if (!b) { el.innerHTML = '<div class="loading-row"><span class="spinner"></span> Загружаем биллинг…</div>'; return; }
   const usage = b.usage;
   const providerNote = b.provider === 'mock'
-    ? 'Тестовый режим: реальные деньги не списываются. Для ЮKassa задайте YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY.'
-    : 'Оплата через ЮKassa. После оплаты тариф активируется автоматически.';
+    ? 'Тестовый режим: реальные деньги не списываются. Для реальной оплаты подключите Сам.Эквайринг (Самозанятые.рф).'
+    : 'Оплата через Сам.Эквайринг (Самозанятые.рф). После оплаты тариф активируется автоматически.';
   const plans = b.plans.map((plan) => {
     const current = plan.current;
     const featured = plan.id === 'starter';
@@ -1143,6 +1144,14 @@ function renderBilling() {
   const payments = (b.payments || []).length
     ? `<div class="table-wrap"><table><thead><tr><th>Дата</th><th>Тариф</th><th>Сумма</th><th>Провайдер</th><th>Статус</th></tr></thead><tbody>${b.payments.map((p) => `<tr><td>${fmtDate(p.createdAt)}</td><td>${esc(planName(p.plan))}</td><td>${fmtMoney(p.amount)}</td><td>${esc(p.provider)}</td><td><span class="badge ${p.status === 'succeeded' ? 'badge-published' : p.status === 'pending' ? 'badge-queued' : 'badge-failed'}">${esc(paymentStatusLabel(p.status))}</span></td></tr>`).join('')}</tbody></table></div>`
     : '<p class="panel-sub">Платежей пока нет.</p>';
+  const pending = b.pendingPayment
+    ? `<div class="panel panel-warning">
+        <div class="panel-head">
+          <div><h2>Оплата не завершена</h2><p>Платёж на тариф «${esc(planName(b.pendingPayment.plan))}» ждёт подтверждения.</p></div>
+          <a class="btn btn-primary" href="${esc(b.pendingPayment.paymentUrl || b.pendingPayment.confirmationUrl || '#')}">Продолжить оплату</a>
+        </div>
+      </div>`
+    : '';
   el.innerHTML = `
     <div class="panel">
       <div class="panel-head">
@@ -1155,6 +1164,7 @@ function renderBilling() {
         ${usageRow('Товары', usage.productsUsed, usage.productsLimit)}
       </div>
     </div>
+    ${pending}
     <div class="billing-grid">${plans}</div>
     <p class="panel-sub">${esc(providerNote)}</p>
     <div class="panel">
@@ -1167,11 +1177,11 @@ async function checkout(planId) {
   try {
     const data = await api('/api/billing/checkout', { method: 'POST', body: { planId } });
     const payment = data.payment;
-    if (payment.provider === 'mock') {
+    const url = payment.paymentUrl || payment.confirmationUrl;
+    if (url) {
+      window.location.href = url;
+    } else if (payment.provider === 'mock') {
       openMockPayment(payment);
-    } else if (payment.confirmationUrl) {
-      window.open(payment.confirmationUrl, '_blank', 'noopener');
-      toast('Открыли страницу оплаты ЮKassa. После оплаты тариф обновится.', 'info');
     } else {
       toast('Платёж создан, но ссылка на оплату не получена.', 'error');
     }
@@ -1586,14 +1596,11 @@ async function handleAuthSubmit(event) {
     const data = await api(state.authMode === 'register' ? '/api/register' : '/api/login', { method: 'POST', body });
     applyMe(data);
     showCabinet();
-    setView(state.pendingBillingSuccess ? 'billing' : 'products');
+    setView(state.pendingBillingView ? 'billing' : 'products');
     if (state.pendingMockPayment) {
       await handlePendingMockPayment();
     }
-    if (state.pendingBillingSuccess) {
-      toast('Оплата прошла. Проверяем статус платежа.', 'success');
-      await loadBilling();
-    }
+    if (state.pendingBillingSuccess) toast('Оплата прошла. Проверяем статус платежа.', 'success');
   } catch (error) {
     errorEl.textContent = error.message;
     errorEl.hidden = false;
@@ -1744,7 +1751,9 @@ async function init() {
   } catch { /* defaults */ }
   const params = new URLSearchParams(window.location.search);
   if (params.get('mock_payment')) state.pendingMockPayment = Number(params.get('mock_payment'));
-  if (params.get('billing') === 'success') state.pendingBillingSuccess = true;
+  const billingParam = params.get('billing');
+  if (billingParam) state.pendingBillingView = true;
+  if (billingParam === 'success') state.pendingBillingSuccess = true;
   setAuthMode('login');
   try {
     const data = await api('/api/session');
@@ -1754,12 +1763,9 @@ async function init() {
     }
     applyMe(data);
     showCabinet();
-    setView(state.pendingBillingSuccess ? 'billing' : 'products');
+    setView(state.pendingBillingView ? 'billing' : 'products');
     if (state.pendingMockPayment) await handlePendingMockPayment();
-    if (state.pendingBillingSuccess) {
-      toast('Оплата прошла. Проверяем статус платежа.', 'success');
-      await loadBilling();
-    }
+    if (state.pendingBillingSuccess) toast('Оплата прошла. Проверяем статус платежа.', 'success');
   } catch {
     showAuth();
   }

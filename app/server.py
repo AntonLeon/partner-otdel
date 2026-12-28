@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import html
 import json
 import logging
 import mimetypes
@@ -462,6 +463,134 @@ def ticket_detail(conn, ticket_id: int) -> dict:
     }
 
 
+def payment_page_shell(title: str, body: str, script: str = "") -> str:
+    return f"""<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{html.escape(title)}</title>
+<style>
+* {{ box-sizing: border-box; }}
+body {{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; background:#f1f5f9; color:#0f172a; }}
+.card {{ width:100%; max-width:520px; background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:32px; box-shadow:0 20px 60px rgba(15,23,42,.08); }}
+.brand {{ display:inline-flex; align-items:center; gap:8px; margin-bottom:18px; font-weight:800; color:#0f172a; text-decoration:none; }}
+.brand span {{ width:28px; height:28px; border-radius:8px; background:#2563eb; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:14px; }}
+h1 {{ margin:0 0 10px; font-size:1.6rem; line-height:1.2; }}
+p {{ margin:0 0 14px; color:#475569; line-height:1.55; }}
+.rows {{ display:grid; gap:8px; margin:18px 0 22px; padding:16px; border-radius:12px; background:#f8fafc; }}
+.row {{ display:flex; justify-content:space-between; gap:16px; font-size:.95rem; }}
+.row span {{ color:#64748b; }}
+.row strong {{ text-align:right; }}
+.btn {{ display:inline-flex; align-items:center; justify-content:center; width:100%; padding:14px 18px; border:0; border-radius:12px; background:#2563eb; color:#fff; font-size:1rem; font-weight:700; text-decoration:none; cursor:pointer; }}
+.btn:hover {{ background:#1d4ed8; }}
+.links {{ margin-top:14px; text-align:center; font-size:.9rem; }}
+.links a {{ color:#2563eb; text-decoration:none; }}
+.note {{ margin-top:16px; padding:12px 14px; border-radius:10px; background:#eff6ff; color:#1e40af; font-size:.86rem; line-height:1.45; }}
+.hidden {{ display:none !important; }}
+</style>
+</head>
+<body>
+<main class="card">
+<a class="brand" href="/"><span>С</span>Селлер-ИИ</a>
+{body}
+</main>
+{script}
+</body>
+</html>"""
+
+
+def mock_pay_page(payment) -> str:
+    plan = billing.PLANS.get(payment["plan"], {"name": payment["plan"]})
+    amount = f"{payment['amount']:,}".replace(",", " ")
+    token = html.escape(payment["provider_payment_id"] or "")
+    body = f"""
+<h1>Тестовая оплата</h1>
+<p>Режим разработки — реальные деньги не списываются.</p>
+<div class="rows">
+  <div class="row"><span>Тариф</span><strong>{html.escape(plan['name'])}</strong></div>
+  <div class="row"><span>Сумма</span><strong>{amount} ₽</strong></div>
+  <div class="row"><span>Способ оплаты</span><strong>карта / СБП / кошелёк Самозанятые.рф</strong></div>
+</div>
+<form method="post" action="/api/billing/mock/complete/{token}">
+  <button class="btn" type="submit">Подтвердить оплату (тест)</button>
+</form>
+<div class="links"><a href="/?billing=1">← Выбрать другой тариф</a></div>
+"""
+    return payment_page_shell("Тестовая оплата — Селлер-ИИ", body)
+
+
+def payment_result_page(kind: str) -> str:
+    if kind == "cancel":
+        body = """
+<h1>Оплата не завершена</h1>
+<p>Если деньги списались, но тариф не активировался — напишите в поддержку, разберёмся.</p>
+<a class="btn" href="/?billing=1">Повторить оплату</a>
+<div class="links"><a href="/">В кабинет</a></div>
+"""
+        return payment_page_shell("Оплата не завершена — Селлер-ИИ", body)
+    body = """
+<div id="block-wait">
+  <h1>Проверяем оплату…</h1>
+  <p>Тариф активируется автоматически. Обычно это занимает несколько секунд.</p>
+</div>
+<div id="block-success" class="hidden">
+  <h1>Спасибо! Тариф активен</h1>
+  <p>Оплата получена, доступ к кабинету открыт.</p>
+  <a class="btn" href="/?billing=1">Перейти в кабинет</a>
+</div>
+<div id="block-missing" class="hidden">
+  <h1>Оплата не найдена</h1>
+  <p id="missing-text">Если вы оплатили, но тариф не активировался — проверьте историю платежей или напишите в поддержку.</p>
+  <a class="btn" href="/?billing=1">К истории платежей</a>
+  <div class="links"><a href="/">На главную</a></div>
+</div>
+"""
+    script = """
+<script>
+(function () {
+  var tries = 0;
+  var timer = setInterval(async function () {
+    tries++;
+    try {
+      var r = await fetch('/api/billing/status', { headers: { 'Accept': 'application/json' } });
+      if (r.status === 401) {
+        clearInterval(timer);
+        document.getElementById('block-wait').classList.add('hidden');
+        document.getElementById('block-missing').classList.remove('hidden');
+        document.getElementById('missing-text').textContent = 'Войдите в кабинет, чтобы проверить оплату.';
+        return;
+      }
+      var d = await r.json();
+      if (d.active) {
+        clearInterval(timer);
+        document.getElementById('block-wait').classList.add('hidden');
+        document.getElementById('block-success').classList.remove('hidden');
+      } else if (tries > 15) {
+        clearInterval(timer);
+        document.getElementById('block-wait').classList.add('hidden');
+        document.getElementById('block-missing').classList.remove('hidden');
+      }
+    } catch (e) { /* следующая попытка */ }
+  }, 2000);
+})();
+</script>
+"""
+    title = "Проверяем оплату — Селлер-ИИ" if kind == "return" else "Спасибо! Тариф активен — Селлер-ИИ"
+    return payment_page_shell(title, body, script)
+
+
+def payment_error_page(message: str) -> str:
+    body = f"""
+<h1>Оплата недоступна</h1>
+<p>{html.escape(message)}</p>
+<a class="btn" href="/?billing=1">Вернуться в кабинет</a>
+<div class="links"><a href="/">На главную</a></div>
+"""
+    return payment_page_shell("Оплата недоступна — Селлер-ИИ", body)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "SellerAI/1.1"
     protocol_version = "HTTP/1.1"
@@ -579,6 +708,18 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "Ожидается JSON-объект.")
         return data
 
+    def read_payload(self) -> dict:
+        raw = getattr(self, "_raw_body", b"") or b""
+        ctype = (self.headers.get("Content-Type") or "").lower()
+        if "application/json" in ctype or raw.lstrip().startswith(b"{"):
+            return self.read_json()
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ApiError(400, "Некорректные данные.")
+        parsed = parse_qs(text, keep_blank_values=True)
+        return {key: values[0] if len(values) == 1 else values for key, values in parsed.items()}
+
     def check_origin(self) -> None:
         origin = self.headers.get("Origin")
         if not origin:
@@ -604,6 +745,31 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
+
+    def send_html(self, html_text: str, status: int = 200, csp: bool = True) -> None:
+        body = html_text.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        if csp:
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                "img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+            )
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_redirect(self, location: str, status: int = 303) -> None:
+        self.send_response(status)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
 
     def current_user(self, conn: sqlite3.Connection):
         token = self.get_cookie("sid")
@@ -648,8 +814,8 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/logout":
             self.handle_logout()
             return
-        if method == "POST" and path == "/api/billing/webhook/yookassa":
-            self.handle_yookassa_webhook()
+        if method == "POST" and path == "/api/billing/webhook/selfwork":
+            self.handle_selfwork_webhook()
             return
         if method == "GET" and path == "/api/session":
             with db.db_session() as conn:
@@ -736,11 +902,30 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/billing":
             self.handle_billing_get()
             return
+        if method == "GET" and path == "/api/billing/status":
+            self.handle_billing_status()
+            return
         if method == "POST" and path == "/api/billing/checkout":
             self.handle_billing_checkout()
             return
         if method == "POST" and path == "/api/billing/mock/complete":
             self.handle_billing_mock_complete()
+            return
+        match = re.match(r"^/api/billing/poll/(\d+)$", path)
+        if match and method == "GET":
+            self.handle_billing_poll(int(match.group(1)))
+            return
+        match = re.match(r"^/api/billing/mock/pay/([A-Za-z0-9_-]+)$", path)
+        if match and method == "GET":
+            self.handle_mock_pay_page(match.group(1))
+            return
+        match = re.match(r"^/api/billing/mock/complete/([A-Za-z0-9_-]+)$", path)
+        if match and method == "POST":
+            self.handle_mock_complete_form(match.group(1))
+            return
+        match = re.match(r"^/api/billing/selfwork/pay/([A-Za-z0-9_-]+)$", path)
+        if match and method == "GET":
+            self.handle_selfwork_pay_page(match.group(1))
             return
 
         if method == "GET" and path == "/api/support/faq":
@@ -792,7 +977,7 @@ class Handler(BaseHTTPRequestHandler):
             {
                 "siteUrl": config.SITE_URL,
                 "publicAppUrl": config.PUBLIC_APP_URL,
-                "paymentProvider": config.PAYMENT_PROVIDER if config.PAYMENT_PROVIDER in ("mock", "yookassa") else "mock",
+                "paymentProvider": billing.get_provider(),
                 "inviteRequired": bool(config.INVITE_CODE),
                 "demoEnabled": config.DEMO_MODE_ENABLED,
                 "telegramBotUsername": config.TELEGRAM_BOT_USERNAME,
@@ -1573,11 +1758,95 @@ class Handler(BaseHTTPRequestHandler):
             payload = billing.billing_payload(conn, user)
         self.send_json(200, {"payment": payment, "billing": payload})
 
-    def handle_yookassa_webhook(self) -> None:
-        data = self.read_json()
+    def handle_billing_status(self) -> None:
         with db.db_session() as conn:
-            payment = billing.handle_yookassa_webhook(conn, data)
-        self.send_json(200, {"ok": True, "payment": payment})
+            user = self.require_user(conn)
+            effective = billing.effective_plan(conn, user["id"])
+            sub = effective["subscription"]
+        self.send_json(
+            200,
+            {
+                "active": effective["active"],
+                "expired": effective["expired"],
+                "plan": effective["plan"]["id"],
+                "planName": effective["plan"]["name"],
+                "subscription": {
+                    "status": sub["status"],
+                    "currentPeriodEnd": sub["current_period_end"],
+                },
+            },
+        )
+
+    def handle_billing_poll(self, payment_id: int) -> None:
+        with db.db_session() as conn:
+            user = self.require_user(conn)
+            result = billing.poll_payment_status(conn, user["id"], payment_id)
+        self.send_json(200, result)
+
+    def handle_selfwork_webhook(self) -> None:
+        data = self.read_payload()
+        with db.db_session() as conn:
+            result = billing.handle_selfwork_webhook(conn, data)
+        self.send_json(200, result)
+
+    def handle_mock_pay_page(self, token: str) -> None:
+        with db.db_session() as conn:
+            user = self.current_user(conn)
+            if not user:
+                self.send_html(payment_error_page("Нужно войти в аккаунт, чтобы оплатить тариф."))
+                return
+            if not billing.mock_allowed():
+                self.send_html(payment_error_page("Тестовый режим оплаты отключён."))
+                return
+            payment = conn.execute(
+                "SELECT * FROM payments WHERE provider_payment_id = ? AND user_id = ? "
+                "AND provider = 'mock' AND status = 'pending'",
+                (token, user["id"]),
+            ).fetchone()
+            if not payment:
+                self.send_html(payment_error_page("Платёж не найден или уже обработан."))
+                return
+            page = mock_pay_page(payment)
+        self.send_html(page)
+
+    def handle_mock_complete_form(self, token: str) -> None:
+        self.check_origin()
+        with db.db_session() as conn:
+            user = self.current_user(conn)
+            if not user:
+                self.send_html(payment_error_page("Нужно войти в аккаунт, чтобы подтвердить оплату."))
+                return
+            try:
+                billing.complete_mock_payment_by_token(conn, user["id"], token)
+            except billing.BillingError as exc:
+                self.send_html(payment_error_page(exc.message))
+                return
+        self.send_redirect("/payment/success")
+
+    def handle_selfwork_pay_page(self, token: str) -> None:
+        with db.db_session() as conn:
+            user = self.current_user(conn)
+            if not user:
+                self.send_html(payment_error_page("Нужно войти в аккаунт, чтобы оплатить тариф."))
+                return
+            payment = conn.execute(
+                "SELECT * FROM payments WHERE provider_payment_id = ? AND user_id = ? "
+                "AND provider = 'selfwork' AND status = 'pending'",
+                (token, user["id"]),
+            ).fetchone()
+            if not payment:
+                self.send_html(payment_error_page("Платёж не найден или уже обработан."))
+                return
+        try:
+            page = billing.SelfworkAdapter().init_page(payment)
+        except billing.BillingError as exc:
+            self.send_html(payment_error_page(exc.message))
+            return
+        self.send_html(page, csp=False)
+
+    def handle_payment_page(self, path: str) -> None:
+        kind = path.rsplit("/", 1)[-1]
+        self.send_html(payment_result_page(kind))
 
     # --- support ---
 
@@ -1811,6 +2080,9 @@ class Handler(BaseHTTPRequestHandler):
     # --- static ---
 
     def handle_static(self, path: str) -> None:
+        if path in ("/payment/success", "/payment/return", "/payment/cancel"):
+            self.handle_payment_page(path)
+            return
         if path.startswith("/static/"):
             rel = path[len("/static/") :]
             if not rel or ".." in rel or rel.startswith("/"):

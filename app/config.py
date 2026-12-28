@@ -69,9 +69,12 @@ ENCRYPTION_KEY_FILE = Path(
 )
 
 PAYMENT_PROVIDER = os.environ.get("PAYMENT_PROVIDER", "mock").strip().lower()
-YOOKASSA_SHOP_ID = os.environ.get("YOOKASSA_SHOP_ID", "").strip()
-YOOKASSA_SECRET_KEY = os.environ.get("YOOKASSA_SECRET_KEY", "").strip()
-YOOKASSA_API_URL = "https://api.yookassa.ru/v3"
+SELFWORK_API_KEY = os.environ.get("SELFWORK_API_KEY", "").strip()
+SELFWORK_MERCHANT_ID = os.environ.get("SELFWORK_MERCHANT_ID", "").strip()
+SELFWORK_SITE_URL = os.environ.get("SELFWORK_SITE_URL", "").strip()
+SELFWORK_SIGNATURE_CONFIRMED = os.environ.get("SELFWORK_SIGNATURE_CONFIRMED", "").strip()
+SELFWORK_AMOUNT_ENFORCE = env_bool("SELFWORK_AMOUNT_ENFORCE", False)
+SELFWORK_API_BASE = os.environ.get("SELFWORK_API_BASE", "https://pro.selfwork.ru/merchant/v1").strip().rstrip("/")
 
 WB_API_BASE = os.environ.get("WB_API_BASE", "https://content-api.wildberries.ru").strip().rstrip("/")
 WB_SANDBOX_BASE = os.environ.get("WB_SANDBOX_BASE", "https://content-api-sandbox.wildberries.ru").strip().rstrip("/")

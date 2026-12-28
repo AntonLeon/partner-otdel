@@ -25,7 +25,7 @@ Python HTTP-сервер (app/server.py)
   ├─ Очередь публикаций: таблица publications + worker.py
   ├─ OpenRouter API: генерация текстов
   ├─ WB Content API: товары и публикация
-  └─ Платёжный провайдер: mock или ЮKassa
+  └─ Платёжный провайдер: mock или Сам.Эквайринг (Самозанятые.рф)
 ```
 
 Почему так: на VPS ограничены ресурсы (около 900 МБ RAM), а MVP нужно было быстро проверить на живом трафике. Python stdlib и SQLite не требуют отдельных сервисов и легко разворачиваются одним systemd-юнитом. Целевая архитектура описана ниже и остаётся планом миграции.
@@ -40,7 +40,7 @@ Python HTTP-сервер (app/server.py)
 | `app/ai.py` | Промпты и вызовы OpenRouter, валидация |
 | `app/wb.py` | Адаптер WB Content API и демо-адаптер |
 | `app/health.py` | Оценка здоровья карточки |
-| `app/billing.py` | Тарифы, лимиты, mock и ЮKassa |
+| `app/billing.py` | Тарифы, лимиты, mock и Сам.Эквайринг (Самозанятые.рф) |
 | `app/worker.py` | Очередь публикаций, ретраи, идемпотентность |
 | `app/server.py` | HTTP API и раздача SPA |
 | `app/test_server.py` | Тесты бэкенда |
@@ -87,8 +87,14 @@ Python HTTP-сервер (app/server.py)
 | GET | `/api/reports/summary` | Сводка для отчётов |
 | GET | `/api/billing` | Тариф и лимиты |
 | POST | `/api/billing/checkout` | Создание платежа |
-| POST | `/api/billing/mock/complete` | Завершение тестового платежа |
-| POST | `/api/billing/webhook/yookassa` | Webhook ЮKassa |
+| GET | `/api/billing/status` | Статус подписки для страницы возврата |
+| GET | `/api/billing/poll/<id>` | Проверка статуса платежа у Сам.Эквайринга |
+| GET | `/api/billing/mock/pay/<token>` | Страница тестовой оплаты |
+| POST | `/api/billing/mock/complete` | Завершение тестового платежа (JSON) |
+| POST | `/api/billing/mock/complete/<token>` | Завершение тестового платежа (форма) |
+| GET | `/api/billing/selfwork/pay/<token>` | Страница «Смарт-оплаты» Сам.Эквайринга |
+| POST | `/api/billing/webhook/selfwork` | Webhook Сам.Эквайринга |
+| GET | `/payment/success`, `/payment/return`, `/payment/cancel` | Страницы возврата с оплаты |
 | GET | `/api/support/faq` | FAQ |
 | GET/POST | `/api/support/tickets` | Тикеты |
 | GET/POST | `/api/support/tickets/<id>/messages` | Сообщения тикета |
@@ -132,7 +138,7 @@ Python HTTP-сервер (app/server.py)
 - **Площадка**: Wildberries, потому что у него открытый Content API и большая аудитория селлеров. Ozon и Яндекс Маркет — следующие кандидаты.
 - **Стек**: Python stdlib + SQLite + SPA без сборки — ради быстрого запуска на VPS. Это осознанное отклонение от целевого стека.
 - **Аутентификация**: email + пароль. Вход через Telegram и подтверждение email — в планах.
-- **Оплата**: по умолчанию `mock`, чтобы не списывать реальные деньги до подключения ЮKassa и проверки оферты.
+- **Оплата**: по умолчанию `mock`, чтобы не списывать реальные деньги до подключения Сам.Эквайринга (Самозанятые.рф) и проверки оферты. Реальный адаптер повторяет подход proanalytics.tech: `init` возвращает HTML «Смарт-оплаты», статус проверяется через `status`, webhook `payment.succeeded` подтверждает платёж идемпотентно.
 - **Отзывы**: ИИ готовит черновик, продавец публикует его сам. Автопубликация ответов в MVP не реализована.
 - **Админка**: доступ по списку `ADMIN_EMAILS`.
 - **Демо-режим**: три тестовых товара, генерация реальная, публикация имитируется.
@@ -156,7 +162,7 @@ Python HTTP-сервер (app/server.py)
 ## 7. Что проверить перед реальными продажами
 
 - Живая публикация в WB на тестовом товаре.
-- Реквизиты ЮKassa, webhook, возвраты и чеки.
+- Реквизиты Сам.Эквайринга (Самозанятые.рф), подтверждение подписи, webhook, возвраты и чеки.
 - Оферта, политика, реквизиты продавца.
 - Бэкапы `app/data/app.db` и `app/data/encryption.key`.
 - Мониторинг `/api/health` и лимитов OpenRouter.

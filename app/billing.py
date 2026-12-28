@@ -1,16 +1,23 @@
-"""Тарифы, лимиты и биллинг: тестовый провайдер и ЮKassa."""
+"""Тарифы, лимиты и биллинг: тестовый провайдер и Сам.Эквайринг (Самозанятые.рф)."""
 
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
+import logging
+import os
 import secrets
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import config
 import db
+
+logger = logging.getLogger("billing")
 
 
 class BillingError(Exception):
@@ -22,6 +29,11 @@ class BillingError(Exception):
 
 class LimitError(BillingError):
     pass
+
+
+class PaymentNotConfigured(BillingError):
+    def __init__(self, message: str):
+        super().__init__(503, message)
 
 
 PLANS = {
@@ -183,32 +195,37 @@ def check_limit(conn, user_id: int, kind: str) -> dict:
     return effective
 
 
-def _yookassa_auth() -> str:
-    raw = f"{config.YOOKASSA_SHOP_ID}:{config.YOOKASSA_SECRET_KEY}".encode("utf-8")
-    return "Basic " + base64.b64encode(raw).decode("ascii")
+# --------------------------------------------------------------------------- #
+# Платёжный слой: mock и Сам.Эквайринг (Самозанятые.рф / selfwork)
+# --------------------------------------------------------------------------- #
+
+def get_provider() -> str:
+    provider = (config.PAYMENT_PROVIDER or "mock").strip().lower()
+    return provider if provider in ("mock", "selfwork") else "mock"
 
 
-def _yookassa_request(method: str, path: str, payload: dict | None = None, idempotence_key: str | None = None) -> dict:
-    if not config.YOOKASSA_SHOP_ID or not config.YOOKASSA_SECRET_KEY:
-        raise BillingError(503, "ЮKassa не настроена: добавьте YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY.")
-    url = config.YOOKASSA_API_URL + path
-    headers = {
-        "Authorization": _yookassa_auth(),
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-    if idempotence_key:
-        headers["Idempotence-Key"] = idempotence_key
-    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        raise BillingError(502, f"ЮKassa вернула ошибку {exc.code}: {body[:200]}") from exc
-    except Exception as exc:  # noqa: BLE001
-        raise BillingError(502, f"Не удалось связаться с ЮKassa: {exc}") from exc
+def mock_allowed() -> bool:
+    """Тестовые маршруты доступны только при явном mock или локальной разработке.
+
+    Если на сервере забыли задать PAYMENT_PROVIDER, бесплатная подписка не должна
+    открываться всем желающим.
+    """
+    if get_provider() != "mock":
+        return False
+    explicit = os.environ.get("PAYMENT_PROVIDER", "").strip().lower() == "mock"
+    local_dev = config.PUBLIC_APP_URL.startswith(("http://127.0.0.1", "http://localhost"))
+    return explicit or local_dev
+
+
+def _payment_url(payment) -> str:
+    token = payment["provider_payment_id"]
+    if not token:
+        return ""
+    if payment["provider"] == "selfwork":
+        return f"{config.PUBLIC_APP_URL}/api/billing/selfwork/pay/{token}"
+    if payment["provider"] == "mock":
+        return f"{config.PUBLIC_APP_URL}/api/billing/mock/pay/{token}"
+    return payment["confirmation_url"] or ""
 
 
 def _payment_public(row) -> dict:
@@ -221,6 +238,7 @@ def _payment_public(row) -> dict:
         "status": row["status"],
         "plan": row["plan"],
         "confirmationUrl": row["confirmation_url"],
+        "paymentUrl": _payment_url(row),
         "createdAt": row["created_at"],
         "paidAt": row["paid_at"],
     }
@@ -233,92 +251,313 @@ def list_payments(conn, user_id: int) -> list[dict]:
     return [_payment_public(row) for row in rows]
 
 
-def activate_subscription(conn, user_id: int, plan_id: str, payment_id: int | None = None) -> None:
+def pending_payment_for(conn, user_id: int) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM payments WHERE user_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        return None
+    created = config.parse_iso(row["created_at"])
+    if created and datetime.now(timezone.utc) - created > timedelta(days=3):
+        return None
+    return _payment_public(row)
+
+
+def activate_subscription(
+    conn,
+    user_id: int,
+    plan_id: str,
+    payment_id: int | None = None,
+    provider: str = "manual",
+    provider_sub_id: str | None = None,
+) -> None:
     plan = PLANS.get(plan_id)
-    if not plan or plan_id == "expired":
+    if not plan or plan_id in ("trial", "expired"):
         raise BillingError(400, "Неизвестный тариф.")
     now = datetime.now(timezone.utc)
-    start = now.isoformat(timespec="seconds")
-    end = (now + timedelta(days=plan["days"])).isoformat(timespec="seconds")
-    conn.execute(
-        "INSERT INTO subscriptions(user_id, plan, status, current_period_start, current_period_end, created_at, updated_at) "
-        "VALUES (?,?,?,?,?,?,?) "
-        "ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, status = 'active', "
-        "current_period_start = excluded.current_period_start, current_period_end = excluded.current_period_end, "
-        "updated_at = excluded.updated_at",
-        (user_id, plan_id, "active", start, end, start, start),
-    )
+    now_iso = now.isoformat(timespec="seconds")
+    existing = get_subscription(conn, user_id)
+    start = now_iso
+    end_dt = now + timedelta(days=plan["days"])
+    if existing:
+        current_end = config.parse_iso(existing["current_period_end"])
+        if current_end and current_end > now and existing["status"] in ("active", "trialing", "past_due", "canceled"):
+            start = existing["current_period_start"]
+            end_dt = current_end + timedelta(days=plan["days"])
+        conn.execute(
+            "UPDATE subscriptions SET plan = ?, status = 'active', current_period_start = ?, "
+            "current_period_end = ?, provider = ?, provider_sub_id = ?, updated_at = ? WHERE user_id = ?",
+            (
+                plan_id,
+                start,
+                end_dt.isoformat(timespec="seconds"),
+                provider,
+                provider_sub_id,
+                now_iso,
+                user_id,
+            ),
+        )
+    else:
+        conn.execute(
+            "INSERT INTO subscriptions(user_id, plan, status, current_period_start, current_period_end, "
+            "provider, provider_sub_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (
+                user_id,
+                plan_id,
+                "active",
+                start,
+                end_dt.isoformat(timespec="seconds"),
+                provider,
+                provider_sub_id,
+                now_iso,
+                now_iso,
+            ),
+        )
     conn.execute(
         "UPDATE users SET plan = ?, generation_limit = ? WHERE id = ?",
         (plan_id, plan["max_generations"], user_id),
     )
-    db.audit(conn, user_id, "billing.activated", "subscription", user_id, {"plan": plan_id, "paymentId": payment_id})
+    db.audit(
+        conn,
+        user_id,
+        "billing.activated",
+        "subscription",
+        user_id,
+        {"plan": plan_id, "paymentId": payment_id, "provider": provider},
+    )
+
+
+def fulfill_payment(conn, payment, provider: str = "") -> bool:
+    """Идемпотентно подтверждает платёж и активирует/продлевает подписку."""
+    if payment["status"] != "pending":
+        return False
+    plan = PLANS.get(payment["plan"])
+    if not plan or plan["id"] in ("trial", "expired"):
+        return False
+    now = config.utcnow()
+    claimed = conn.execute(
+        "UPDATE payments SET status = 'succeeded', paid_at = ? WHERE id = ? AND status = 'pending'",
+        (now, payment["id"]),
+    )
+    if claimed.rowcount != 1:
+        return False
+    activate_subscription(
+        conn,
+        payment["user_id"],
+        plan["id"],
+        payment["id"],
+        provider or payment["provider"],
+        payment["provider_payment_id"],
+    )
+    return True
+
+
+def _amount_kopecks(raw) -> int | None:
+    if raw is None:
+        return None
+    text = str(raw).strip().replace(" ", "").replace(",", ".")
+    if not text:
+        return None
+    try:
+        if "." in text:
+            return int(round(float(text) * 100))
+        return int(text)
+    except ValueError:
+        return None
+
+
+def _amount_mismatch(payment, amount) -> bool:
+    got = _amount_kopecks(amount)
+    if got is None:
+        return False
+    expected = int(round(payment["amount"] * 100))
+    return got != expected
+
+
+def _find_field(data: dict, *keys):
+    for key in keys:
+        if key in data and data[key] is not None:
+            return data[key]
+    for value in data.values():
+        if isinstance(value, dict):
+            hit = _find_field(value, *keys)
+            if hit is not None:
+                return hit
+    return None
+
+
+class SelfworkAdapter:
+    """Адаптер «Сам.Эквайринг» (Самозанятые.рф / selfwork).
+
+    Документация: https://docs.selfwork.ru/api/acquiring
+      * init: POST /merchant/v1/init, form-urlencoded, Origin/Referer,
+        order_id, amount (копейки), signature, info[0..5][name|quantity|amount].
+        Ответ — HTML-страница «Смарт-оплаты».
+      * status: GET /merchant/v1/status?order_id=..., Basic Auth merchant:api_key.
+      * webhook: payment.succeeded, поле signature.
+
+    Алгоритм подписи подтверждён тестовым init на одобренном магазине:
+      sha256(order_id + amount + info[*]name + info[*]quantity + info[*]amount + api_key)
+    Флаг SELFWORK_SIGNATURE_CONFIRMED=1 защищает от запуска с непроверенной
+    конфигурацией.
+    """
+
+    def _cfg(self):
+        api_key = config.SELFWORK_API_KEY
+        merchant = config.SELFWORK_MERCHANT_ID
+        if not (api_key and merchant):
+            raise PaymentNotConfigured(
+                "Сам.Эквайринг не настроен: нужны SELFWORK_MERCHANT_ID и SELFWORK_API_KEY. "
+                "Пока работает PAYMENT_PROVIDER=mock."
+            )
+        return api_key, merchant
+
+    def _site_headers(self) -> dict:
+        site = (config.SELFWORK_SITE_URL or "").strip().rstrip("/")
+        if not site:
+            raise PaymentNotConfigured(
+                "Нужен SELFWORK_SITE_URL (домен магазина, например https://seller.example.ru) — "
+                "его передают в заголовках Origin/Referer."
+            )
+        return {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Origin": site + "/",
+            "Referer": site.split("://", 1)[-1],
+        }
+
+    def ensure_configured(self) -> None:
+        self._cfg()
+        self._site_headers()
+        if config.SELFWORK_SIGNATURE_CONFIRMED != "1":
+            raise PaymentNotConfigured(
+                "Алгоритм подписи Сам.Эквайринга не подтверждён. Подтвердите его у провайдера "
+                "или успешным тестовым init и установите SELFWORK_SIGNATURE_CONFIRMED=1."
+            )
+
+    def _signature(self, order_id: str, amount: str, items: list[tuple[str, str, str]], api_key: str) -> str:
+        parts = [order_id, amount]
+        for name, qty, amt in items:
+            parts += [name, qty, amt]
+        parts.append(api_key)
+        return hashlib.sha256("".join(parts).encode("utf-8")).hexdigest()
+
+    def init_page(self, payment) -> str:
+        self.ensure_configured()
+        api_key, _merchant = self._cfg()
+        plan = PLANS.get(payment["plan"]) or {"name": "Подписка"}
+        order_id = str(payment["id"])
+        amount = str(int(round(payment["amount"] * 100)))
+        items = [(f"Доступ к сервису Селлер-ИИ: тариф «{plan['name']}»", "1", amount)]
+        signature = self._signature(order_id, amount, items, api_key)
+        form = [
+            ("order_id", order_id),
+            ("amount", amount),
+            ("signature", signature),
+            ("info[0][name]", items[0][0]),
+            ("info[0][quantity]", items[0][1]),
+            ("info[0][amount]", items[0][2]),
+        ]
+        req = urllib.request.Request(
+            config.SELFWORK_API_BASE + "/init",
+            data=urllib.parse.urlencode(form).encode(),
+            headers=self._site_headers(),
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            raise BillingError(502, f"Сам.Эквайринг вернул HTTP {exc.code}: {body[:300]}") from exc
+        except Exception as exc:  # noqa: BLE001
+            raise BillingError(502, f"Не удалось связаться с Сам.Эквайрингом: {exc}") from exc
+
+    def status(self, order_id: str) -> dict:
+        api_key, merchant = self._cfg()
+        creds = base64.b64encode(f"{merchant}:{api_key}".encode()).decode()
+        url = f"{config.SELFWORK_API_BASE}/status?order_id={urllib.parse.quote(order_id)}"
+        req = urllib.request.Request(url, headers={"Authorization": f"Basic {creds}"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            if exc.code == 400 and "operation-not-found" in body:
+                return {"status": "not_found", "raw": body[:300]}
+            raise BillingError(502, f"Сам.Эквайринг status вернул HTTP {exc.code}: {body[:300]}") from exc
+        except Exception as exc:  # noqa: BLE001
+            raise BillingError(502, f"Не удалось связаться с Сам.Эквайрингом: {exc}") from exc
+        try:
+            return json.loads(data)
+        except ValueError as exc:
+            raise BillingError(502, f"Сам.Эквайринг status: не JSON: {data[:300]}") from exc
+
+    def verify_webhook(self, order_id, amount, signature) -> bool:
+        api_key, _merchant = self._cfg()
+        if not signature:
+            return False
+        candidate = hashlib.sha256(f"{order_id}{amount}{api_key}".encode("utf-8")).hexdigest()
+        return hmac.compare_digest(str(signature).strip().lower(), candidate.lower())
+
+
+class MockAdapter:
+    def create_payment_url(self, payment) -> str:
+        return _payment_url(payment)
+
+    def complete(self, conn, payment) -> bool:
+        return fulfill_payment(conn, payment, provider="mock")
+
+
+def provider_adapter():
+    if get_provider() == "selfwork":
+        return SelfworkAdapter()
+    return MockAdapter()
 
 
 def create_checkout(conn, user, plan_id: str) -> dict:
     plan = PLANS.get(plan_id)
     if not plan or plan_id in ("trial", "expired"):
         raise BillingError(400, "Выберите тариф «Старт» или «Про».")
-    provider = config.PAYMENT_PROVIDER
-    if provider == "yookassa" and not (config.YOOKASSA_SHOP_ID and config.YOOKASSA_SECRET_KEY):
-        provider = "mock"
-    if provider not in ("mock", "yookassa"):
-        raise BillingError(503, "Платёжный провайдер не настроен.")
+    provider = get_provider()
+    if provider == "selfwork":
+        SelfworkAdapter().ensure_configured()
+    elif not mock_allowed():
+        raise BillingError(503, "Тестовый режим оплаты отключён. Настройте Сам.Эквайринг.")
     now = config.utcnow()
+    token = secrets.token_urlsafe(16)
     idempotency_key = f"{provider}:{user['id']}:{plan_id}:{secrets.token_hex(8)}"
+    payment_url = (
+        f"{config.PUBLIC_APP_URL}/api/billing/selfwork/pay/{token}"
+        if provider == "selfwork"
+        else f"{config.PUBLIC_APP_URL}/api/billing/mock/pay/{token}"
+    )
     cur = conn.execute(
-        "INSERT INTO payments(user_id, provider, amount, currency, status, plan, idempotency_key, created_at) "
-        "VALUES (?,?,?,?,?,?,?,?)",
-        (user["id"], provider, plan["price"], "RUB", "pending", plan_id, idempotency_key, now),
+        "INSERT INTO payments(user_id, provider, provider_payment_id, amount, currency, status, plan, "
+        "idempotency_key, confirmation_url, created_at, raw_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            user["id"],
+            provider,
+            token,
+            plan["price"],
+            "RUB",
+            "pending",
+            plan_id,
+            idempotency_key,
+            payment_url,
+            now,
+            json.dumps({"provider": provider, "paymentUrl": payment_url}, ensure_ascii=False),
+        ),
     )
     payment_id = cur.lastrowid
-    if provider == "mock":
-        provider_payment_id = f"mock_{secrets.token_hex(8)}"
-        confirmation_url = f"{config.PUBLIC_APP_URL}/?mock_payment={payment_id}"
-        conn.execute(
-            "UPDATE payments SET provider_payment_id = ?, confirmation_url = ?, raw_json = ? WHERE id = ?",
-            (
-                provider_payment_id,
-                confirmation_url,
-                json.dumps({"provider": "mock", "note": "Тестовый платёж, деньги не списываются."}, ensure_ascii=False),
-                payment_id,
-            ),
-        )
-    else:
-        response = _yookassa_request(
-            "POST",
-            "/payments",
-            {
-                "amount": {"value": f"{plan['price']}.00", "currency": "RUB"},
-                "capture": True,
-                "confirmation": {
-                    "type": "redirect",
-                    "return_url": f"{config.PUBLIC_APP_URL}/?billing=success",
-                },
-                "description": f"Селлер-ИИ: тариф «{plan['name']}» на 30 дней",
-                "metadata": {"user_id": str(user["id"]), "plan": plan_id, "payment_id": str(payment_id)},
-            },
-            idempotence_key=idempotency_key,
-        )
-        provider_payment_id = response.get("id")
-        confirmation_url = (response.get("confirmation") or {}).get("confirmation_url")
-        conn.execute(
-            "UPDATE payments SET provider_payment_id = ?, confirmation_url = ?, raw_json = ? WHERE id = ?",
-            (
-                provider_payment_id,
-                confirmation_url,
-                json.dumps(response, ensure_ascii=False),
-                payment_id,
-            ),
-        )
     db.audit(conn, user["id"], "billing.checkout", "payment", payment_id, {"plan": plan_id, "provider": provider})
     row = conn.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
     return _payment_public(row)
 
 
 def complete_mock_payment(conn, user_id: int, payment_id: int) -> dict:
-    if config.PAYMENT_PROVIDER != "mock":
-        raise BillingError(403, "Тестовый платёж отключён: используется ЮKassa.")
+    if not mock_allowed():
+        raise BillingError(403, "Тестовый платёж отключён: используется Сам.Эквайринг.")
     row = conn.execute(
         "SELECT * FROM payments WHERE id = ? AND user_id = ?", (payment_id, user_id)
     ).fetchone()
@@ -326,48 +565,168 @@ def complete_mock_payment(conn, user_id: int, payment_id: int) -> dict:
         raise BillingError(404, "Платёж не найден.")
     if row["provider"] != "mock":
         raise BillingError(400, "Этот платёж нельзя подтвердить тестовым способом.")
-    if row["status"] == "succeeded":
-        return _payment_public(row)
-    now = config.utcnow()
-    conn.execute(
-        "UPDATE payments SET status = 'succeeded', paid_at = ? WHERE id = ?", (now, payment_id)
-    )
-    activate_subscription(conn, user_id, row["plan"], payment_id)
+    fulfill_payment(conn, row, provider="mock")
     row = conn.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
     return _payment_public(row)
 
 
-def handle_yookassa_webhook(conn, payload: dict) -> dict:
-    obj = payload.get("object") if isinstance(payload, dict) else None
-    if not isinstance(obj, dict) or not obj.get("id"):
-        raise BillingError(400, "Некорректное уведомление ЮKassa.")
-    provider_payment_id = str(obj["id"])
-    remote = _yookassa_request("GET", f"/payments/{provider_payment_id}")
-    status = remote.get("status")
-    local = conn.execute(
-        "SELECT * FROM payments WHERE provider_payment_id = ?", (provider_payment_id,)
+def complete_mock_payment_by_token(conn, user_id: int, token: str) -> dict:
+    if not mock_allowed():
+        raise BillingError(403, "Тестовый платёж отключён: используется Сам.Эквайринг.")
+    row = conn.execute(
+        "SELECT * FROM payments WHERE provider_payment_id = ? AND user_id = ? AND provider = 'mock'",
+        (token, user_id),
     ).fetchone()
-    if not local:
-        raise BillingError(404, "Платёж не найден в системе.")
-    if local["status"] == "succeeded":
-        return _payment_public(local)
-    if status == "succeeded":
-        metadata = remote.get("metadata") or {}
-        plan_id = metadata.get("plan") or local["plan"]
-        user_id = int(metadata.get("user_id") or local["user_id"])
+    if not row:
+        raise BillingError(404, "Платёж не найден.")
+    fulfill_payment(conn, row, provider="mock")
+    row = conn.execute("SELECT * FROM payments WHERE id = ?", (row["id"],)).fetchone()
+    return _payment_public(row)
+
+
+def handle_selfwork_webhook(conn, payload: dict) -> dict:
+    if get_provider() != "selfwork":
+        raise BillingError(501, "Webhook Сам.Эквайринга не настроен.")
+    data = payload if isinstance(payload, dict) else {}
+    order_id = _find_field(data, "order_id", "orderId")
+    amount = _find_field(data, "amount")
+    signature = _find_field(data, "signature")
+    status = _find_field(data, "status")
+    event = _find_field(data, "event", "type")
+    if not order_id:
+        raise BillingError(400, "Нет order_id.")
+    adapter = SelfworkAdapter()
+    try:
+        ok_sig = adapter.verify_webhook(order_id, amount, signature)
+    except BillingError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Webhook selfwork: ошибка проверки: %s", exc)
+        raise BillingError(500, "Ошибка проверки подписи.") from exc
+    if not ok_sig:
+        logger.warning("Webhook selfwork: неверная подпись order_id=%s amount=%s", order_id, amount)
+        raise BillingError(403, "Неверная подпись уведомления.")
+    paid = str(status).lower() == "succeeded" or "succeeded" in str(event).lower()
+    if not paid:
+        return {"ok": True, "ignored": True}
+    try:
+        payment_id = int(order_id)
+    except (TypeError, ValueError):
+        return {"ok": True, "ignored": True}
+    payment = conn.execute(
+        "SELECT * FROM payments WHERE id = ? AND provider = 'selfwork'", (payment_id,)
+    ).fetchone()
+    if not payment:
+        logger.info("Webhook selfwork: платёж %s не найден (игнор)", payment_id)
+        return {"ok": True, "ignored": True}
+    if _amount_mismatch(payment, amount):
+        logger.warning(
+            "Webhook selfwork: СУММА НЕ СОВПАЛА, платёж %s: пришло %r (ожидали %s коп.), тариф %s (%s ₽)%s",
+            payment_id,
+            amount,
+            int(round(payment["amount"] * 100)),
+            payment["plan"],
+            payment["amount"],
+            " — оплата отклонена (строгий режим)" if config.SELFWORK_AMOUNT_ENFORCE else " — оплата принята (режим наблюдения)",
+        )
+        if config.SELFWORK_AMOUNT_ENFORCE:
+            raise BillingError(409, "Сумма платежа не совпала с тарифом.")
+    fulfill_payment(conn, payment, provider="selfwork")
+    logger.info("Webhook selfwork: платёж %s активирован", payment_id)
+    return {"ok": True}
+
+
+def poll_payment_status(conn, user_id: int, payment_id: int) -> dict:
+    if get_provider() != "selfwork":
+        raise BillingError(400, "Проверка статуса доступна только для Сам.Эквайринга.")
+    payment = conn.execute(
+        "SELECT * FROM payments WHERE id = ? AND user_id = ?", (payment_id, user_id)
+    ).fetchone()
+    if not payment:
+        raise BillingError(404, "Платёж не найден.")
+    data = SelfworkAdapter().status(str(payment["id"]))
+    state = str(data.get("status", "unknown"))
+    if state == "succeeded":
+        fulfill_payment(conn, payment, provider="selfwork")
+        payment = conn.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+    return {
+        "paymentId": payment["id"],
+        "providerStatus": state,
+        "localStatus": payment["status"],
+    }
+
+
+def reconcile_pending_payments(conn, min_age_minutes: int = 10, dry_run: bool = False) -> dict:
+    provider = get_provider()
+    if provider != "selfwork":
+        return {"provider": provider, "confirmed": [], "abandoned": [], "skipped": "сверка нужна только для selfwork"}
+    now = datetime.now(timezone.utc)
+    threshold = now - timedelta(minutes=min_age_minutes)
+    pending = conn.execute(
+        "SELECT * FROM payments WHERE status = 'pending' AND provider = 'selfwork' ORDER BY id"
+    ).fetchall()
+    adapter = SelfworkAdapter()
+    confirmed, abandoned = [], []
+    for payment in pending:
+        created = config.parse_iso(payment["created_at"])
+        if created and created > threshold:
+            continue
+        try:
+            data = adapter.status(str(payment["id"]))
+        except BillingError as exc:
+            logger.warning("Сверка: платёж #%s — провайдер недоступен: %s", payment["id"], exc.message)
+            continue
+        state = str(data.get("status", "unknown"))
+        age_hours = (now - created).total_seconds() / 3600 if created else 0
+        if state == "succeeded":
+            if not dry_run:
+                fulfill_payment(conn, payment, provider="selfwork")
+            confirmed.append({"id": payment["id"], "userId": payment["user_id"], "amount": payment["amount"]})
+        elif age_hours >= 24:
+            if not dry_run:
+                conn.execute("UPDATE payments SET status = 'failed' WHERE id = ?", (payment["id"],))
+            abandoned.append({"id": payment["id"], "userId": payment["user_id"], "amount": payment["amount"]})
+    return {"provider": provider, "confirmed": confirmed, "abandoned": abandoned}
+
+
+def refund_payment(conn, payment_id: int | None = None, email: str | None = None, note: str = "") -> dict:
+    if payment_id is not None:
+        payment = conn.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+        if not payment:
+            raise BillingError(404, "Платёж не найден.")
+        user = conn.execute("SELECT * FROM users WHERE id = ?", (payment["user_id"],)).fetchone()
+    elif email:
+        user = conn.execute("SELECT * FROM users WHERE email = ?", (email.strip().lower(),)).fetchone()
+        if not user:
+            raise BillingError(404, "Пользователь не найден.")
+        payment = conn.execute(
+            "SELECT * FROM payments WHERE user_id = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1",
+            (user["id"],),
+        ).fetchone()
+        if not payment:
+            raise BillingError(404, "У пользователя нет успешных платежей.")
+    else:
+        raise BillingError(400, "Укажите payment_id или email.")
+    if payment["status"] != "succeeded":
+        raise BillingError(400, f"Платёж #{payment['id']} в статусе «{payment['status']}» — возврат возможен только для succeeded.")
+    conn.execute("UPDATE payments SET status = 'refunded' WHERE id = ?", (payment["id"],))
+    sub = conn.execute(
+        "SELECT * FROM subscriptions WHERE user_id = ? AND status = 'active'", (user["id"],)
+    ).fetchone()
+    if sub:
         now = config.utcnow()
         conn.execute(
-            "UPDATE payments SET status = 'succeeded', paid_at = ?, raw_json = ? WHERE id = ?",
-            (now, json.dumps(remote, ensure_ascii=False), local["id"]),
+            "UPDATE subscriptions SET status = 'canceled', current_period_end = ?, updated_at = ? WHERE user_id = ?",
+            (now, now, user["id"]),
         )
-        activate_subscription(conn, user_id, plan_id, local["id"])
-    elif status == "canceled":
-        conn.execute(
-            "UPDATE payments SET status = 'canceled', raw_json = ? WHERE id = ?",
-            (json.dumps(remote, ensure_ascii=False), local["id"]),
-        )
-    row = conn.execute("SELECT * FROM payments WHERE id = ?", (local["id"],)).fetchone()
-    return _payment_public(row)
+    db.audit(conn, user["id"], "billing.refunded", "payment", payment["id"], {"note": note})
+    return {
+        "paymentId": payment["id"],
+        "userId": user["id"],
+        "email": user["email"],
+        "amount": payment["amount"],
+        "subscriptionClosed": bool(sub),
+    }
 
 
 def billing_payload(conn, user) -> dict:
@@ -380,6 +739,7 @@ def billing_payload(conn, user) -> dict:
         item["current"] = plan_id == plan["id"]
         item["available"] = plan_id in ("starter", "pro")
         plans.append(item)
+    provider = get_provider()
     return {
         "subscription": {
             "plan": sub["plan"],
@@ -393,6 +753,13 @@ def billing_payload(conn, user) -> dict:
         "usage": usage_for_user(conn, user["id"]),
         "plans": plans,
         "payments": list_payments(conn, user["id"]),
-        "provider": config.PAYMENT_PROVIDER if config.PAYMENT_PROVIDER in ("mock", "yookassa") else "mock",
-        "yookassaConfigured": bool(config.YOOKASSA_SHOP_ID and config.YOOKASSA_SECRET_KEY),
+        "pendingPayment": pending_payment_for(conn, user["id"]),
+        "provider": provider,
+        "mockAllowed": mock_allowed(),
+        "selfworkConfigured": bool(
+            config.SELFWORK_MERCHANT_ID
+            and config.SELFWORK_API_KEY
+            and config.SELFWORK_SITE_URL
+            and config.SELFWORK_SIGNATURE_CONFIRMED == "1"
+        ),
     }

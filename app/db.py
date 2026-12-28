@@ -33,7 +33,7 @@ FAQ_SEED = [
     (
         "Сколько стоит?",
         "На время MVP доступен пробный период: 10 товаров, 20 генераций и 5 публикаций. Дальше — тариф «Старт» 1 900 ₽/мес "
-        "или «Про» 2 900 ₽/мес. На этапе MVP оплата тестовая; ЮKassa подключается отдельными переменными окружения.",
+        "или «Про» 2 900 ₽/мес. На этапе MVP оплата тестовая; реальная оплата подключается через Сам.Эквайринг (Самозанятые.рф).",
     ),
     (
         "Можно ли отредактировать текст перед публикацией?",
@@ -293,6 +293,16 @@ def init_db() -> None:
         ensure_column(conn, "users", "signature", "TEXT NOT NULL DEFAULT ''")
         ensure_column(conn, "users", "plan", "TEXT NOT NULL DEFAULT 'trial'")
         ensure_column(conn, "users", "generation_limit", "INTEGER NOT NULL DEFAULT 20")
+        ensure_column(conn, "subscriptions", "provider", "TEXT NOT NULL DEFAULT 'manual'")
+        ensure_column(conn, "subscriptions", "provider_sub_id", "TEXT")
+        conn.execute(
+            "UPDATE faq SET answer = ? WHERE question = ? AND answer LIKE '%ЮKassa%'",
+            (
+                "На время MVP доступен пробный период: 10 товаров, 20 генераций и 5 публикаций. Дальше — тариф «Старт» 1 900 ₽/мес "
+                "или «Про» 2 900 ₽/мес. На этапе MVP оплата тестовая; реальная оплата подключается через Сам.Эквайринг (Самозанятые.рф).",
+                "Сколько стоит?",
+            ),
+        )
         count = conn.execute("SELECT COUNT(*) FROM faq").fetchone()[0]
         if count == 0:
             for index, (question, answer) in enumerate(FAQ_SEED, start=1):

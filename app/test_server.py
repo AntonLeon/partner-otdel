@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import http.cookiejar
 import json
 import os
@@ -15,6 +16,7 @@ import tempfile
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -55,6 +57,33 @@ class Client:
                 return exc.code, json.loads(raw)
             except json.JSONDecodeError:
                 return exc.code, {"raw": raw}
+
+    def get_text(self, path: str):
+        url = path if path.startswith(("http://", "https://")) else self.base + path
+        req = urllib.request.Request(url, method="GET")
+        try:
+            with self.opener.open(req, timeout=30) as resp:
+                return resp.status, resp.read().decode("utf-8"), resp.geturl()
+        except urllib.error.HTTPError as exc:
+            raw = exc.read().decode("utf-8")
+            exc.close()
+            return exc.code, raw, path
+
+    def post_form(self, path: str, data: dict | None = None):
+        body = urllib.parse.urlencode(data or {}).encode("utf-8")
+        req = urllib.request.Request(
+            self.base + path,
+            data=body,
+            method="POST",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        try:
+            with self.opener.open(req, timeout=30) as resp:
+                return resp.status, resp.read().decode("utf-8"), resp.geturl()
+        except urllib.error.HTTPError as exc:
+            raw = exc.read().decode("utf-8")
+            exc.close()
+            return exc.code, raw, path
 
 
 class ServerTestCase(unittest.TestCase):
@@ -251,13 +280,48 @@ class ServerTestCase(unittest.TestCase):
         payment = checkout["payment"]
         self.assertEqual(payment["status"], "pending")
         self.assertEqual(payment["provider"], "mock")
+        self.assertIn("/api/billing/mock/pay/", payment["paymentUrl"])
+        self.assertEqual(data["pendingPayment"], None)
         status, paid = self.client.request("POST", "/api/billing/mock/complete", {"paymentId": payment["id"]})
         self.assertEqual(status, 200, paid)
         self.assertEqual(paid["payment"]["status"], "succeeded")
         self.assertEqual(paid["billing"]["plan"]["id"], "starter")
         self.assertEqual(paid["billing"]["usage"]["generationsLimit"], 200)
+        period_end = paid["billing"]["subscription"]["currentPeriodEnd"]
+        status, paid_again = self.client.request("POST", "/api/billing/mock/complete", {"paymentId": payment["id"]})
+        self.assertEqual(status, 200, paid_again)
+        self.assertEqual(paid_again["billing"]["subscription"]["currentPeriodEnd"], period_end)
         status, me = self.client.request("GET", "/api/me")
         self.assertEqual(me["plan"]["id"], "starter")
+        status, billing_status = self.client.request("GET", "/api/billing/status")
+        self.assertEqual(status, 200)
+        self.assertTrue(billing_status["active"])
+        self.assertEqual(billing_status["plan"], "starter")
+
+    def test_05b_billing_mock_page(self):
+        status, data = self.client.request(
+            "POST", "/api/login", {"email": "billing@example.com", "password": "password123"}
+        )
+        self.assertEqual(status, 200, data)
+        status, checkout = self.client.request("POST", "/api/billing/checkout", {"planId": "pro"})
+        self.assertEqual(status, 200, checkout)
+        payment = checkout["payment"]
+        status, page, _ = self.client.get_text(payment["paymentUrl"])
+        self.assertEqual(status, 200)
+        self.assertIn("Тестовая оплата", page)
+        self.assertIn("Подтвердить оплату", page)
+        token = payment["providerPaymentId"]
+        status, result_page, final_url = self.client.post_form(f"/api/billing/mock/complete/{token}")
+        self.assertEqual(status, 200)
+        self.assertIn("/payment/success", final_url)
+        self.assertIn("Проверяем оплату", result_page)
+        status, billing_status = self.client.request("GET", "/api/billing/status")
+        self.assertEqual(status, 200)
+        self.assertTrue(billing_status["active"])
+        self.assertEqual(billing_status["plan"], "pro")
+        status, success_page, _ = self.client.get_text("/payment/success")
+        self.assertEqual(status, 200)
+        self.assertIn("Селлер-ИИ", success_page)
 
     def test_06_support_and_admin(self):
         self.register("admin@example.com", "Админ")
@@ -369,6 +433,127 @@ class UnitTestCase(unittest.TestCase):
         bad = health.compute_health({"title": "x", "description": "y", "characteristics": [], "photos": []})
         self.assertLess(bad["score"], 50)
         self.assertTrue(bad["issues"])
+
+    def test_selfwork_signature_and_helpers(self):
+        os.environ.setdefault("APP_ENCRYPTION_KEY", Fernet.generate_key().decode())
+        sys.path.insert(0, str(APP_DIR))
+        import billing  # noqa: PLC0415
+
+        adapter = billing.SelfworkAdapter()
+        items = [("Доступ к сервису Селлер-ИИ: тариф «Старт»", "1", "190000")]
+        expected = hashlib.sha256(
+            ("42" + "190000" + items[0][0] + "1" + "190000" + "test-key").encode("utf-8")
+        ).hexdigest()
+        self.assertEqual(adapter._signature("42", "190000", items, "test-key"), expected)
+        self.assertEqual(billing._amount_kopecks("190000"), 190000)
+        self.assertEqual(billing._amount_kopecks("1900.00"), 190000)
+        self.assertIsNone(billing._amount_kopecks(None))
+        self.assertEqual(billing._find_field({"data": {"order_id": "42"}}, "order_id"), "42")
+        old_key = billing.config.SELFWORK_API_KEY
+        old_merchant = billing.config.SELFWORK_MERCHANT_ID
+        billing.config.SELFWORK_API_KEY = "test-key"
+        billing.config.SELFWORK_MERCHANT_ID = "test-merchant"
+        try:
+            webhook_sig = hashlib.sha256(b"42190000test-key").hexdigest()
+            self.assertTrue(adapter.verify_webhook("42", "190000", webhook_sig))
+            self.assertFalse(adapter.verify_webhook("42", "190000", "bad"))
+        finally:
+            billing.config.SELFWORK_API_KEY = old_key
+            billing.config.SELFWORK_MERCHANT_ID = old_merchant
+
+    def test_selfwork_webhook_fulfillment(self):
+        os.environ.setdefault("APP_ENCRYPTION_KEY", Fernet.generate_key().decode())
+        sys.path.insert(0, str(APP_DIR))
+        import billing  # noqa: PLC0415
+        import config  # noqa: PLC0415
+        import db  # noqa: PLC0415
+
+        saved = {
+            "DB_PATH": config.DB_PATH,
+            "PAYMENT_PROVIDER": config.PAYMENT_PROVIDER,
+            "PUBLIC_APP_URL": config.PUBLIC_APP_URL,
+            "SELFWORK_API_KEY": config.SELFWORK_API_KEY,
+            "SELFWORK_MERCHANT_ID": config.SELFWORK_MERCHANT_ID,
+            "SELFWORK_SITE_URL": config.SELFWORK_SITE_URL,
+            "SELFWORK_SIGNATURE_CONFIRMED": config.SELFWORK_SIGNATURE_CONFIRMED,
+            "SELFWORK_AMOUNT_ENFORCE": config.SELFWORK_AMOUNT_ENFORCE,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                config.DB_PATH = Path(tmp) / "selfwork.db"
+                config.PAYMENT_PROVIDER = "selfwork"
+                config.PUBLIC_APP_URL = "http://127.0.0.1:9999"
+                config.SELFWORK_API_KEY = "test-key"
+                config.SELFWORK_MERCHANT_ID = "test-merchant"
+                config.SELFWORK_SITE_URL = "http://127.0.0.1:9999"
+                config.SELFWORK_SIGNATURE_CONFIRMED = "1"
+                config.SELFWORK_AMOUNT_ENFORCE = False
+                db.init_db()
+                with db.db_session() as conn:
+                    conn.execute(
+                        "INSERT INTO users(email, name, password_hash, created_at, plan, generation_limit) "
+                        "VALUES (?,?,?,?,?,?)",
+                        ("selfwork@example.com", "Тест", "x", config.utcnow(), "trial", 20),
+                    )
+                    user_id = conn.execute(
+                        "SELECT id FROM users WHERE email = ?", ("selfwork@example.com",)
+                    ).fetchone()["id"]
+                    db.ensure_trial_subscription(conn, user_id)
+                    user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+                    payment = billing.create_checkout(conn, user, "starter")
+                    self.assertEqual(payment["provider"], "selfwork")
+                    self.assertIn("/api/billing/selfwork/pay/", payment["paymentUrl"])
+                    payment_id = payment["id"]
+                    signature = hashlib.sha256(
+                        f"{payment_id}190000test-key".encode("utf-8")
+                    ).hexdigest()
+                    result = billing.handle_selfwork_webhook(
+                        conn,
+                        {
+                            "order_id": str(payment_id),
+                            "amount": "190000",
+                            "status": "succeeded",
+                            "signature": signature,
+                        },
+                    )
+                    self.assertTrue(result["ok"])
+                    row = conn.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+                    self.assertEqual(row["status"], "succeeded")
+                    sub = billing.get_subscription(conn, user_id)
+                    self.assertEqual(sub["plan"], "starter")
+                    self.assertEqual(sub["status"], "active")
+                    period_end = sub["current_period_end"]
+                    billing.handle_selfwork_webhook(
+                        conn,
+                        {
+                            "order_id": str(payment_id),
+                            "amount": "190000",
+                            "status": "succeeded",
+                            "signature": signature,
+                        },
+                    )
+                    sub_again = billing.get_subscription(conn, user_id)
+                    self.assertEqual(sub_again["current_period_end"], period_end)
+                    with self.assertRaises(billing.BillingError) as ctx:
+                        billing.handle_selfwork_webhook(
+                            conn,
+                            {
+                                "order_id": str(payment_id),
+                                "amount": "190000",
+                                "status": "succeeded",
+                                "signature": "bad",
+                            },
+                        )
+                    self.assertEqual(ctx.exception.status, 403)
+                    refund = billing.refund_payment(conn, payment_id=payment_id, note="test")
+                    self.assertEqual(refund["paymentId"], payment_id)
+                    self.assertTrue(refund["subscriptionClosed"])
+                    refunded = conn.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+                    self.assertEqual(refunded["status"], "refunded")
+                    self.assertTrue(billing.effective_plan(conn, user_id)["expired"])
+            finally:
+                for key, value in saved.items():
+                    setattr(config, key, value)
 
 
 if __name__ == "__main__":
